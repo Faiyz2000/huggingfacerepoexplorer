@@ -1,79 +1,59 @@
 # Hugging Face Repository Explorer
 
-A standalone Windows desktop application for discovering, inspecting, and archiving repositories from the Hugging Face Hub. It is a new C#/.NET application with its own solution, project, namespace, Hub API client, interface, and build pipeline.
+A Windows desktop application for discovering Hugging Face Hub repositories and maintaining a local archive catalogue.
 
-## Features
+## Main views
 
-- Search Hub models, datasets, and Spaces.
-- Display repository IDs, download counts, likes, and task tags.
-- Inspect the repository file tree and file sizes.
-- Download all files from the selected repository while preserving subdirectories.
-- Stream file content directly to disk, suitable for large model weights.
-- Optional Hugging Face access token for gated/private repositories to which the token has been granted access.
-- Validate local destination paths before writing downloaded files.
+- **Hugging Face Search** — search Models, Datasets, and Spaces; view repository/owner, downloads, stars, task, and last-updated metadata; download the selected repository.
+- **Local Archive** — catalogue tracked repositories in a grid with No., repository/owner, Repo Info (Available/Missing), detected programming language, stars, Status (Downloaded/Missing/Archived), and Last Updated.
+- Repositories found in Hub searches are recorded in the local index. They remain Missing until the local archive contains downloaded files.
+- Use the Local Archive toolbar to refresh the list or mark/unmark an available repository as Archived.
+- Language is inferred from source-file extensions found in the local repository folder. Weight and configuration files are not interpreted as programming languages.
 
-## Default archive directory
+## Download progress and logs
 
-The application defaults to:
+The progress display refreshes every 500 milliseconds and reports the current file, file-level bytes transferred, total bytes transferred, and overall percentage. Downloads are streamed to disk.
+
+Each download creates a log file in:
+
+    D:\HuggingfaceArchive\Log\yyyyMMdd_HHmmss_001.log
+
+The timestamp and sequence suffix prevent log files created in the same second from overwriting one another.
+
+## Default archive layout
 
     D:\HuggingfaceArchive
+      models\owner\repository
+      datasets\owner\repository
+      spaces\owner\repository
+      Index\repositories.json
+      Log\yyyyMMdd_HHmmss_001.log
 
-Repository content is separated by type and owner/repository ID:
+The archive root can be changed with Browse.
 
-    D:\HuggingfaceArchive\models\owner\repository
-    D:\HuggingfaceArchive\datasets\owner\repository
-    D:\HuggingfaceArchive\spaces\owner\repository
+## Requirements and build
 
-Use the Browse button to select another destination.
+- Windows 10/11 x64
+- .NET 8 SDK
+- Visual Studio 2022 with the .NET desktop development workload
 
-## Requirements
-
-- Windows 10 or Windows 11, x64
-- .NET 8 SDK to build
-- Visual Studio 2022 with the .NET desktop development workload (optional if using the CLI)
-
-## Build
-
-Open HuggingFaceRepositoryExplorer.sln in Visual Studio 2022 and build the Release configuration.
-
-Alternatively, from a Developer PowerShell or terminal:
+Open `HuggingFaceRepositoryExplorer.sln` and build Release, or run:
 
     dotnet restore HuggingFaceRepositoryExplorer.sln
     dotnet build HuggingFaceRepositoryExplorer.sln --configuration Release
-
-## Run
-
     dotnet run --project src/HuggingFaceRepositoryExplorer/HuggingFaceRepositoryExplorer.csproj
 
 ## Download behavior
 
-The current version archives the selected repository's main revision. It reads the Hub repository tree, then downloads each file using the Hugging Face resolve endpoint. Git LFS-backed weights are retrieved through the same Hub file endpoint. The application does not clone Git history, branches, issues, or pull requests.
+Downloads currently use the `main` revision and run sequentially. The application does not clone Git history or support download resume yet. Large model repositories may require substantial disk space. A failed download can leave partial files; retrying replaces files with the same names.
 
-Large repositories can occupy hundreds of gigabytes. Confirm available disk space before starting a download. A download interrupted by network failure may leave partially downloaded files; run the download again to replace them.
+## Authentication
 
-## Authentication and gated repositories
+Public repositories generally do not require a token. For gated/private repositories, provide a Hugging Face User Access Token that already has access. The token remains in process memory and is not written to the local index or logs.
 
-Public repositories generally do not require a token. For gated or private repositories, enter a Hugging Face User Access Token that has access to the target repository. The application keeps the token in process memory and does not save it to a configuration file.
+## Notes
 
-A token does not grant access automatically. You must satisfy repository approval and license requirements. Do not share or commit your token, and use the minimum permissions necessary.
-
-## Limitations of this initial release
-
-- Repository revision is currently fixed to main.
-- Search returns up to 100 matches per request.
-- Downloads are sequential; parallel download and resume support are not included yet.
-- The app does not persist search history or credentials.
-- Repository license terms remain the user's responsibility.
-
-## Source layout
-
-    src/HuggingFaceRepositoryExplorer/
-      Models/HubRepository.cs
-      Services/HuggingFaceHubClient.cs
-      MainForm.cs
-      Program.cs
-      HuggingFaceRepositoryExplorer.csproj
-
-## License
-
-No open-source license has been assigned yet. All rights reserved unless the repository owner adds a license file.
+- Hub search returns up to 100 matches per request.
+- Last Updated reflects the Hub's `lastModified` metadata at the time the repository was searched.
+- The local catalogue is stored separately from downloaded repository content.
+- Repository license and access terms remain the user's responsibility.
