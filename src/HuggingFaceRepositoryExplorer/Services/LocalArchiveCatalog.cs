@@ -11,7 +11,26 @@ public sealed class LocalArchiveCatalog
     private static string TypeFolder(string type)=>type switch{"dataset"=>"datasets","space"=>"spaces",_=>"models"};
     private static string RepoPath(string root,string type,string id)=>Path.GetFullPath(Path.Combine(root,TypeFolder(type),id.Replace('/',Path.DirectorySeparatorChar)));
     public void Track(IEnumerable<HubRepository> repos,string type,string root){if(string.IsNullOrWhiteSpace(root))return;Directory.CreateDirectory(root);var all=Load(root);foreach(var r in repos){var e=all.FirstOrDefault(x=>x.Type==type&&x.RepositoryId==r.RepositoryId);if(e==null)all.Add(e=new(){Type=type,RepositoryId=r.RepositoryId});e.Stars=r.Likes;e.LastModified=r.LastModified??e.LastModified;}Save(root,all);}
-    public void SaveDownloaded(string root,HubRepository r,string type){Track([r],type,root);var p=RepoPath(root,type,r.RepositoryId);Directory.CreateDirectory(p);File.WriteAllText(Path.Combine(p,".hfarchive.json"),JsonSerializer.Serialize(new Entry{Type=type,RepositoryId=r.RepositoryId,Stars=r.Likes,LastModified=r.LastModified??""},Opt));}
+    public bool IsDownloaded(string root,string type,string id)
+    {
+        var folder=RepoPath(root,type,id);if(!Directory.Exists(folder))return false;
+        try{return Directory.EnumerateFiles(folder,"*",SearchOption.AllDirectories).Any(f=>!IsArchiveMetadataFile(f));}catch{return false;}
+    }
+    private static bool IsArchiveMetadataFile(string path)=>Path.GetFileName(path) is ".hfarchive.json" or "repo-info.json" or "ModelCard.md" or "repo-info-history.jsonl" or "README.md";
+    public void SaveRepositoryInfo(string root,string type,string id,string metadataJson,string modelCard,int stars,string? lastModified)
+    {
+        var folder=RepoPath(root,type,id);Directory.CreateDirectory(folder);File.WriteAllText(Path.Combine(folder,"repo-info.json"),metadataJson);File.WriteAllText(Path.Combine(folder,"ModelCard.md"),modelCard??"");
+        var history=new { Timestamp=DateTimeOffset.Now,RepositoryId=id,Type=type,Stars=stars,LastModified=lastModified??"",MetadataJson=metadataJson,ModelCard=modelCard??"" };
+        File.AppendAllText(Path.Combine(folder,"repo-info-history.jsonl"),JsonSerializer.Serialize(history,Opt)+Environment.NewLine);
+        var all=Load(root);var e=all.FirstOrDefault(x=>x.Type==type&&x.RepositoryId.Equals(id,StringComparison.OrdinalIgnoreCase));if(e==null)all.Add(e=new Entry{Type=type,RepositoryId=id});e.Stars=stars;e.LastModified=lastModified??e.LastModified;Save(root,all);
+        var markerPath=Path.Combine(folder,".hfarchive.json");Entry marker=new(){Type=type,RepositoryId=id,Stars=stars,LastModified=lastModified??""};try{if(File.Exists(markerPath)){var old=JsonSerializer.Deserialize<Entry>(File.ReadAllText(markerPath),Opt);if(old!=null)marker.Archived=old.Archived;}}catch{}File.WriteAllText(markerPath,JsonSerializer.Serialize(marker,Opt));
+    }
+    public void SaveDownloaded(string root,HubRepository r,string type){Track([r],type,root);var p=RepoPath(root,type,r.RepositoryId);Directory.CreateDirectory(p);var markerPath=Path.Combine(p,".hfarchive.json");Entry marker=new(){Type=type,RepositoryId=r.RepositoryId,Stars=r.Likes,LastModified=r.LastModified??""};try{if(File.Exists(markerPath)){var old=JsonSerializer.Deserialize<Entry>(File.ReadAllText(markerPath),Opt);if(old!=null)marker.Archived=old.Archived;}}catch{}File.WriteAllText(markerPath,JsonSerializer.Serialize(marker,Opt));}
+    public void DeleteRepository(string root,LocalRepositoryRecord row)
+    {
+        var expected=RepoPath(root,row.Type,row.RepositoryId);if(!Path.GetFullPath(expected).Equals(Path.GetFullPath(row.LocalPath),StringComparison.OrdinalIgnoreCase))throw new InvalidOperationException("The selected archive path does not match the repository index.");
+        if(Directory.Exists(expected))Directory.Delete(expected,true);var all=Load(root);all.RemoveAll(x=>x.Type==row.Type&&x.RepositoryId.Equals(row.RepositoryId,StringComparison.OrdinalIgnoreCase));Save(root,all);
+    }
     public List<LocalRepositoryRecord> GetRecords(string root)
     {
         var all=Load(root);
@@ -36,7 +55,7 @@ public sealed class LocalArchiveCatalog
         foreach(var e in all.OrderBy(x=>x.Type).ThenBy(x=>x.RepositoryId,StringComparer.OrdinalIgnoreCase))
         {
             var p=RepoPath(root,e.Type,e.RepositoryId);bool folder=Directory.Exists(p);
-            var files=folder?Directory.EnumerateFiles(p,"*",SearchOption.AllDirectories).Where(f=>!f.EndsWith(".hfarchive.json",StringComparison.OrdinalIgnoreCase)&&!f.EndsWith("repo-info.json",StringComparison.OrdinalIgnoreCase)).ToList():[];
+            var files=folder?Directory.EnumerateFiles(p,"*",SearchOption.AllDirectories).Where(f=>!IsArchiveMetadataFile(f)).ToList():[];
             bool available=files.Count>0;
             var marker=Path.Combine(p,".hfarchive.json");
             if(File.Exists(marker)){try{var m=JsonSerializer.Deserialize<Entry>(File.ReadAllText(marker),Opt);if(m!=null){e.Stars=m.Stars;e.LastModified=m.LastModified;e.Archived=m.Archived;}}catch{}}
