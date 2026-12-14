@@ -86,7 +86,7 @@ public sealed class MainForm:Form
  private void BuildHubPane(Control host)
  {
   var layout=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=3,BackColor=Color.FromArgb(17,24,39),Padding=new Padding(3)};
-  layout.RowStyles.Add(new RowStyle(SizeType.Absolute,34));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,76));layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+  layout.RowStyles.Add(new RowStyle(SizeType.Absolute,34));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,124));layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));
   var title=new Label{Text="HUGGING FACE REPOSITORY SEARCH",Dock=DockStyle.Fill,ForeColor=Color.FromArgb(250,204,21),Font=new Font("Segoe UI Semibold",10),TextAlign=ContentAlignment.MiddleLeft};layout.Controls.Add(title,0,0);
   var bar=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=true,AutoScroll=false};
   _download.Text="Download repository";StyleButton(_download,Color.FromArgb(13,148,136));_download.Width=160;_download.Click+=async(_,_)=>await DownloadSelectedAsync();
@@ -100,7 +100,7 @@ public sealed class MainForm:Form
  private void BuildLocalPane(Control host)
  {
   var layout=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=3,BackColor=Color.FromArgb(17,24,39),Padding=new Padding(3)};
-  layout.RowStyles.Add(new RowStyle(SizeType.Absolute,34));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,76));layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+  layout.RowStyles.Add(new RowStyle(SizeType.Absolute,34));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,124));layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));
   var heading=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1};heading.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));heading.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
   var title=new Label{Text="LOCAL ARCHIVE CONTENTS",Dock=DockStyle.Fill,ForeColor=Color.FromArgb(250,204,21),Font=new Font("Segoe UI Semibold",10),TextAlign=ContentAlignment.MiddleLeft};
   _diskSpace.Dock=DockStyle.Fill;_diskSpace.ForeColor=Color.FromArgb(134,239,172);_diskSpace.TextAlign=ContentAlignment.MiddleRight;_diskSpace.Font=new Font("Segoe UI Semibold",8.5F);heading.Controls.Add(title,0,0);heading.Controls.Add(_diskSpace,1,0);layout.Controls.Add(heading,0,0);
