@@ -1,0 +1,31 @@
+name: Build Windows application
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Restore
+        run: dotnet restore HuggingFaceRepositoryExplorer.sln
+      - name: Build
+        run: dotnet build HuggingFaceRepositoryExplorer.sln --configuration Release --no-restore
+      - name: Publish self-contained Windows x64
+        run: dotnet publish src/HuggingFaceRepositoryExplorer/HuggingFaceRepositoryExplorer.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o artifacts/win-x64
+      - name: Upload application artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HuggingFaceRepositoryExplorer-win-x64
+          path: artifacts/win-x64/
+          if-no-files-found: error
