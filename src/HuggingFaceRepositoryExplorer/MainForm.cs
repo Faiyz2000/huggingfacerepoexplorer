@@ -139,6 +139,42 @@ public sealed class MainForm:Form
  {
   try{var repo=await ResolveSelectedRepositoryAsync();if(repo is null){MessageBox.Show(this,"Select a Hub result or enter a repository URL / ID.");return;}_hub.SetToken(_token.Text);var json=await _hub.GetRepositoryInfoJsonAsync(Type,repo.RepositoryId,_closing.Token);using var doc=System.Text.Json.JsonDocument.Parse(json);using var dialog=new Form{Text="Repository information — "+repo.RepositoryId,Size=new Size(850,650),StartPosition=FormStartPosition.CenterParent,BackColor=Color.FromArgb(17,24,39)};var box=new TextBox{Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Both,Dock=DockStyle.Fill,WordWrap=false,Font=new Font("Consolas",10),BackColor=Color.FromArgb(31,41,55),ForeColor=Color.White,Text=System.Text.Json.JsonSerializer.Serialize(doc.RootElement,new System.Text.Json.JsonSerializerOptions{WriteIndented=true})};dialog.Controls.Add(box);dialog.ShowDialog(this);}catch(Exception ex){ShowError(ex);}
  }
+ private async Task OpenHubRepositoryDetailsAsync()
+ {
+  var repo=SelectedHub;if(repo is null)return;
+  try{_hub.SetToken(_token.Text);_status.Text="Retrieving Hub repository details…";_activity.Text="Downloading repository metadata from Hugging Face.";var json=await _hub.GetRepositoryInfoJsonAsync(Type,repo.RepositoryId,_closing.Token);ShowRepositoryInfoDialog(repo.RepositoryId,json,"Hugging Face Hub");_status.Text="Repository details loaded: "+repo.RepositoryId;}
+  catch(Exception ex){ShowError(ex);}
+ }
+ private async Task OpenLocalRepositoryDetailsAsync()
+ {
+  var row=SelectedLocal;if(row is null)return;
+  try
+  {
+   var file=Path.Combine(row.LocalPath,"repo-info.json");string json;
+   if(File.Exists(file)){json=await File.ReadAllTextAsync(file,_closing.Token);_status.Text="Opening saved repository information.";}
+   else
+   {
+    _hub.SetToken(_token.Text);_status.Text="Retrieving metadata for archived repository…";_activity.Text="Downloading repository information and saving it inside the local repository folder.";
+    json=await _hub.GetRepositoryInfoJsonAsync(row.Type,row.RepositoryId,_closing.Token);
+    await File.WriteAllTextAsync(file,json,_closing.Token);
+    _catalog.WriteLog(_log,"Repository metadata saved: "+file);
+    _status.Text="Repository information saved: "+file;
+   }
+   ShowRepositoryInfoDialog(row.RepositoryId,json,file);
+  }
+  catch(Exception ex){ShowError(ex);}
+ }
+ private void ShowRepositoryInfoDialog(string repositoryId,string json,string source)
+ {
+  using var document=System.Text.Json.JsonDocument.Parse(json);
+  var pretty=System.Text.Json.JsonSerializer.Serialize(document.RootElement,new System.Text.Json.JsonSerializerOptions{WriteIndented=true});
+  using var dialog=new Form{Text="Repository information — "+repositoryId,Size=new Size(1000,720),MinimumSize=new Size(700,500),StartPosition=FormStartPosition.CenterParent,BackColor=Color.FromArgb(17,24,39)};
+  var layout=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=2,Padding=new Padding(8)};
+  layout.RowStyles.Add(new RowStyle(SizeType.Absolute,28));layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+  var label=new Label{Text=source,Dock=DockStyle.Fill,ForeColor=Color.FromArgb(250,204,21),TextAlign=ContentAlignment.MiddleLeft};
+  var box=new TextBox{Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Both,Dock=DockStyle.Fill,WordWrap=false,Font=new Font("Consolas",10),BackColor=Color.FromArgb(31,41,55),ForeColor=Color.White,Text=pretty};
+  layout.Controls.Add(label,0,0);layout.Controls.Add(box,0,1);dialog.Controls.Add(layout);dialog.ShowDialog(this);
+ }
  private static string? ParseRepositoryId(string input)
  {
   var value=input.Trim();if(string.IsNullOrWhiteSpace(value))return null;
