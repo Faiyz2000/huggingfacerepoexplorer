@@ -49,7 +49,7 @@ public sealed class MainForm:Form
   _activity.Text="Hub search results are shown on the left; actual local archive folders are shown on the right.";_activity.ForeColor=Color.FromArgb(156,163,175);_activity.TextAlign=ContentAlignment.MiddleLeft;
   footer.Controls.Add(_status,0,0);footer.Controls.Add(_progress,1,0);footer.Controls.Add(_activity,0,1);footer.SetColumnSpan(_activity,2);root.Controls.Add(footer,0,2);
  }
- private void SetWorkspaceSplit(){if(_workspaceSplit is not{} s||s.Width<850)return;try{s.Panel1MinSize=420;s.Panel2MinSize=420;s.SplitterDistance=Math.Clamp(s.SplitterDistance,420,s.Width-420);}catch(InvalidOperationException){}}
+ private void SetWorkspaceSplit(){if(_workspaceSplit is not{} s||s.Width<850)return;try{s.SplitterDistance=Math.Clamp(s.Width/2,420,s.Width-420);s.Panel1MinSize=420;s.Panel2MinSize=420;}catch(InvalidOperationException){}}
  private void BuildHubPane(Control host)
  {
   var layout=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=3,BackColor=Color.FromArgb(17,24,39),Padding=new Padding(3)};
