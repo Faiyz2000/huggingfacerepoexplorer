@@ -31,11 +31,11 @@ public sealed class MainForm:Form
  {
   var root=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=2,Padding=new Padding(10),BackColor=BackColor};
   root.RowStyles.Add(new RowStyle(SizeType.Percent,100));root.RowStyles.Add(new RowStyle(SizeType.Absolute,64));Controls.Add(root);
-  _outerSplit=new SplitContainer{Dock=DockStyle.Fill,Orientation=Orientation.Horizontal,SplitterWidth=10,BorderStyle=BorderStyle.Fixed3D,BackColor=Color.FromArgb(107,114,128),Panel1MinSize=130,Panel2MinSize=400};
+  _outerSplit=new SplitContainer{Dock=DockStyle.Fill,Orientation=Orientation.Horizontal,SplitterWidth=10,BorderStyle=BorderStyle.Fixed3D,BackColor=Color.FromArgb(107,114,128)};
   var headerFrame=new Panel{Dock=DockStyle.Fill,BorderStyle=BorderStyle.FixedSingle,BackColor=Color.FromArgb(31,41,55),Padding=new Padding(8)};
   _outerSplit.Panel1.Controls.Add(headerFrame);
   BuildHeader(headerFrame);
-  var workspace=new SplitContainer{Dock=DockStyle.Fill,Orientation=Orientation.Vertical,SplitterWidth=10,BorderStyle=BorderStyle.Fixed3D,BackColor=Color.FromArgb(107,114,128),Panel1MinSize=350,Panel2MinSize=350};
+  var workspace=new SplitContainer{Dock=DockStyle.Fill,Orientation=Orientation.Vertical,SplitterWidth=10,BorderStyle=BorderStyle.Fixed3D,BackColor=Color.FromArgb(107,114,128)};
   _workspaceSplit=workspace;
   var leftFrame=new Panel{Dock=DockStyle.Fill,BorderStyle=BorderStyle.FixedSingle,BackColor=Color.FromArgb(17,24,39),Padding=new Padding(3)};
   var rightFrame=new Panel{Dock=DockStyle.Fill,BorderStyle=BorderStyle.FixedSingle,BackColor=Color.FromArgb(17,24,39),Padding=new Padding(3)};
@@ -80,8 +80,8 @@ public sealed class MainForm:Form
   inputs.Controls.Add(_archive,1,1);inputs.SetColumnSpan(_archive,4);inputs.Controls.Add(browse,5,1);
   header.Controls.Add(inputs,0,1);host.Controls.Add(header);
  }
- private void InitializeOuterSplit(){if(_outerSplitInitialized||_outerSplit is not{} s)return;_outerSplitInitialized=true;try{s.SplitterDistance=Math.Clamp(165,s.Panel1MinSize,s.Height-s.Panel2MinSize-s.SplitterWidth);}catch(InvalidOperationException){}}
- private void InitializeWorkspaceSplit(){if(_splitInitialized||_workspaceSplit is not{} s)return;_splitInitialized=true;try{s.SplitterDistance=Math.Clamp(s.Width/2,s.Panel1MinSize,s.Width-s.Panel2MinSize-s.SplitterWidth);}catch(InvalidOperationException){}}
+ private void InitializeOuterSplit(){if(_outerSplitInitialized||_outerSplit is not{} s)return;_outerSplitInitialized=true;try{s.SplitterDistance=Math.Clamp(165,130,s.Height-400-s.SplitterWidth);s.Panel1MinSize=130;s.Panel2MinSize=400;}catch(InvalidOperationException){s.Panel1MinSize=0;s.Panel2MinSize=0;}}
+ private void InitializeWorkspaceSplit(){if(_splitInitialized||_workspaceSplit is not{} s)return;_splitInitialized=true;try{s.SplitterDistance=Math.Clamp(s.Width/2,350,s.Width-350-s.SplitterWidth);s.Panel1MinSize=350;s.Panel2MinSize=350;}catch(InvalidOperationException){s.Panel1MinSize=0;s.Panel2MinSize=0;}}
  private void BuildHubPane(Control host)
  {
   var layout=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=3,BackColor=Color.FromArgb(17,24,39),Padding=new Padding(3)};
