@@ -24,7 +24,7 @@ public sealed class HuggingFaceHubClient:IDisposable
   await Task.WhenAll(repositories.Select(async repository=>
   {
    await gate.WaitAsync(ct);
-   try{var detail=await GetRepositoryInfoAsync(type,repository.RepositoryId,ct);repository.UsedStorage=detail.UsedStorage;}
+   try{repository.UsedStorage=await GetRepositorySizeAsync(type,repository.RepositoryId,"main",ct);}
    catch(OperationCanceledException){throw;}
    catch{repository.UsedStorage=null;}
    finally{gate.Release();}
