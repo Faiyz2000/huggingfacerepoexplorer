@@ -41,7 +41,7 @@ public sealed class MainForm:Form
   var tokenLabel=new Label{Text="HF token",Dock=DockStyle.Fill,ForeColor=Color.Silver,TextAlign=ContentAlignment.MiddleLeft};_token.Dock=DockStyle.Fill;_token.PasswordChar='●';StyleInput(_token);
   var pathLabel=new Label{Text="Archive folder",Dock=DockStyle.Fill,ForeColor=Color.Silver,TextAlign=ContentAlignment.MiddleLeft};_archive.Text=@"D:\HuggingfaceArchive";_archive.Dock=DockStyle.Fill;StyleInput(_archive);
   var browse=new Button{Text="Browse…"};StyleButton(browse,Color.FromArgb(75,85,99));browse.Click+=(_,_)=>{using var d=new FolderBrowserDialog{SelectedPath=_archive.Text};if(d.ShowDialog(this)==DialogResult.OK){_archive.Text=d.SelectedPath;RefreshLocal();}};
-  inputs.Controls.Add(_kind,0,0);inputs.Controls.Add(_query,1,0);inputs.Controls.Add(_search,2,0);inputs.Controls.Add(tokenLabel,3,0);inputs.Controls.Add(_token,4,0);inputs.Controls.Add(_archive,1,1);inputs.Controls.Add(pathLabel,0,1);inputs.Controls.Add(browse,5,1);
+  inputs.Controls.Add(_kind,0,0);inputs.Controls.Add(_query,1,0);inputs.Controls.Add(_search,2,0);inputs.Controls.Add(tokenLabel,3,0);inputs.Controls.Add(_token,4,0);inputs.Controls.Add(_archive,1,1);inputs.SetColumnSpan(_archive,4);inputs.Controls.Add(pathLabel,0,1);inputs.Controls.Add(browse,5,1);
   header.Controls.Add(inputs,0,1);root.Controls.Add(header,0,0);
   var split=new SplitContainer{Dock=DockStyle.Fill,Orientation=Orientation.Vertical,SplitterWidth=12,BorderStyle=BorderStyle.Fixed3D,BackColor=Color.FromArgb(107,114,128),FixedPanel=FixedPanel.None,Panel1MinSize=0,Panel2MinSize=0};
   _workspaceSplit=split;split.Panel1.Padding=new Padding(4);split.Panel2.Padding=new Padding(4);root.Controls.Add(split,0,1);
@@ -54,7 +54,7 @@ public sealed class MainForm:Form
   _activity.Text="Hub search results are shown on the left; actual local archive folders are shown on the right.";_activity.ForeColor=Color.FromArgb(156,163,175);_activity.TextAlign=ContentAlignment.MiddleLeft;
   footer.Controls.Add(_status,0,0);footer.Controls.Add(_progress,1,0);footer.Controls.Add(_activity,0,1);footer.SetColumnSpan(_activity,2);root.Controls.Add(footer,0,2);
  }
- private void InitializeWorkspaceSplit(){if(_splitInitialized||_workspaceSplit is not{} s)return;_splitInitialized=true;if(s.Width<900)return;try{s.Panel1MinSize=420;s.Panel2MinSize=420;s.SplitterDistance=Math.Clamp(s.Width/2,420,s.Width-420);}catch(InvalidOperationException){s.Panel1MinSize=0;s.Panel2MinSize=0;}}
+ private void InitializeWorkspaceSplit(){if(_splitInitialized||_workspaceSplit is not{} s)return;_splitInitialized=true;if(s.Width<900)return;try{s.SplitterDistance=Math.Clamp(s.Width/2,420,s.Width-420);s.Panel1MinSize=420;s.Panel2MinSize=420;}catch(InvalidOperationException){s.Panel1MinSize=0;s.Panel2MinSize=0;}}
  private void BuildHubPane(Control host)
  {
   var layout=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=3,BackColor=Color.FromArgb(17,24,39),Padding=new Padding(3)};
