@@ -31,6 +31,7 @@ public sealed class LocalArchiveCatalog
                 }
             }
         }
+        all=all.Where(e=>Directory.Exists(RepoPath(root,e.Type,e.RepositoryId))).ToList();
         var rows=new List<LocalRepositoryRecord>();
         foreach(var e in all.OrderBy(x=>x.Type).ThenBy(x=>x.RepositoryId,StringComparer.OrdinalIgnoreCase))
         {
