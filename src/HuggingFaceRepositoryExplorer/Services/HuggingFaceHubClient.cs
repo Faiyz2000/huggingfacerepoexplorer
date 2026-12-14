@@ -46,7 +46,8 @@ public sealed class HuggingFaceHubClient : IDisposable
             if (!destination.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("The Hub returned an unsafe repository file path: " + file.Path);
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-            string url = $"https://huggingface.co/{Endpoint(type)}/{EscapeRepo(repoId)}/resolve/{Uri.EscapeDataString(revision)}/{EscapePath(file.Path)}";
+            string downloadPrefix = type switch { "dataset" => "datasets/", "space" => "spaces/", _ => "" };
+            string url = $"https://huggingface.co/{downloadPrefix}{EscapeRepo(repoId)}/resolve/{Uri.EscapeDataString(revision)}/{EscapePath(file.Path)}";
             using var response = await _http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
             await EnsureSuccess(response);
             await using var input = await response.Content.ReadAsStreamAsync(ct);
