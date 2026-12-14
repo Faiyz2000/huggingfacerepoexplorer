@@ -159,7 +159,7 @@ public sealed class MainForm:Form
    var progress=new Progress<DownloadProgress>(p=>_latest=p);
    await _hub.DownloadRepositoryAsync(Type,repo.RepositoryId,"main",_archive.Text,progress,_closing.Token);
    string repoFolder=Path.Combine(_archive.Text,Type=="model"?"models":Type=="dataset"?"datasets":"spaces",repo.RepositoryId.Replace('/',Path.DirectorySeparatorChar));
-   await OfflineModelCardBuilder.BuildOfflineReplicaAsync(modelCard,repoFolder,repo.RepositoryId,Type,"main",_closing.Token);
+   await OfflineModelCardBuilder.BuildOfflineReplicaAsync(modelCard,repoFolder,repo.RepositoryId,Type,"main",_token.Text,_closing.Token);
    _catalog.SaveRepositoryInfo(_archive.Text,Type,repo.RepositoryId,metadataJson,modelCard,latestRepo.Likes,latestRepo.LastModified);
    _catalog.SaveDownloaded(_archive.Text,latestRepo,Type);_catalog.WriteLog(_log,"DOWNLOAD COMPLETE");
    _status.Text="Archive complete: "+repoFolder;UpdateHubDownloadedStatus();UpdateDiskSpaceNote();_activity.Text="Download completed.";_progress.Value=1000;_remainingTime.Text="ETA: complete";RefreshLocal();
@@ -170,16 +170,16 @@ public sealed class MainForm:Form
  }
  private async Task DownloadRepositoryInfoAsync()
  {
-  try{var repo=await ResolveSelectedRepositoryAsync();if(repo is null){MessageBox.Show(this,"Select a Hub result or enter a repository URL / ID.");return;}_hub.SetToken(_token.Text);var json=await _hub.GetRepositoryInfoJsonAsync(Type,repo.RepositoryId,_closing.Token);var latest=await _hub.GetRepositoryInfoAsync(Type,repo.RepositoryId,_closing.Token);var card=await _hub.GetModelCardAsync(Type,repo.RepositoryId,"main",_closing.Token);var folder=Path.Combine(_archive.Text,Type=="model"?"models":Type=="dataset"?"datasets":"spaces",repo.RepositoryId.Replace('/',Path.DirectorySeparatorChar));await OfflineModelCardBuilder.BuildOfflineReplicaAsync(card,folder,repo.RepositoryId,Type,"main",_closing.Token);_catalog.SaveRepositoryInfo(_archive.Text,Type,repo.RepositoryId,json,card,latest.Likes,latest.LastModified);_status.Text="Repository information and Model Card saved: "+folder;_activity.Text="Model Card, current metadata, and update history saved.";RefreshLocal();UpdateHubDownloadedStatus();}catch(Exception ex){ShowError(ex);}
+  try{var repo=await ResolveSelectedRepositoryAsync();if(repo is null){MessageBox.Show(this,"Select a Hub result or enter a repository URL / ID.");return;}_hub.SetToken(_token.Text);var json=await _hub.GetRepositoryInfoJsonAsync(Type,repo.RepositoryId,_closing.Token);var latest=await _hub.GetRepositoryInfoAsync(Type,repo.RepositoryId,_closing.Token);var card=await _hub.GetModelCardAsync(Type,repo.RepositoryId,"main",_closing.Token);var folder=Path.Combine(_archive.Text,Type=="model"?"models":Type=="dataset"?"datasets":"spaces",repo.RepositoryId.Replace('/',Path.DirectorySeparatorChar));await OfflineModelCardBuilder.BuildOfflineReplicaAsync(card,folder,repo.RepositoryId,Type,"main",_token.Text,_closing.Token);_catalog.SaveRepositoryInfo(_archive.Text,Type,repo.RepositoryId,json,card,latest.Likes,latest.LastModified);_status.Text="Repository information and Model Card saved: "+folder;_activity.Text="Model Card, current metadata, and update history saved.";RefreshLocal();UpdateHubDownloadedStatus();}catch(Exception ex){ShowError(ex);}
  }
  private async Task ViewRepositoryInfoAsync()
  {
-  try{var repo=await ResolveSelectedRepositoryAsync();if(repo is null){MessageBox.Show(this,"Select a Hub result or enter a repository URL / ID.");return;}_hub.SetToken(_token.Text);var card=await _hub.GetModelCardAsync(Type,repo.RepositoryId,"main",_closing.Token);string temp=Path.Combine(Path.GetTempPath(),"HFRepoExplorer",Guid.NewGuid().ToString("N"));var html=await OfflineModelCardBuilder.BuildOfflineReplicaAsync(card,temp,repo.RepositoryId,Type,"main",_closing.Token);ShowModelCardHtmlDialog(repo.RepositoryId,html,"Hugging Face Model Card");}catch(Exception ex){ShowError(ex);}
+  try{var repo=await ResolveSelectedRepositoryAsync();if(repo is null){MessageBox.Show(this,"Select a Hub result or enter a repository URL / ID.");return;}_hub.SetToken(_token.Text);var card=await _hub.GetModelCardAsync(Type,repo.RepositoryId,"main",_closing.Token);string temp=Path.Combine(Path.GetTempPath(),"HFRepoExplorer",Guid.NewGuid().ToString("N"));var html=await OfflineModelCardBuilder.BuildOfflineReplicaAsync(card,temp,repo.RepositoryId,Type,"main",_token.Text,_closing.Token);ShowModelCardHtmlDialog(repo.RepositoryId,html,"Hugging Face Model Card");}catch(Exception ex){ShowError(ex);}
  }
  private async Task OpenHubRepositoryDetailsAsync()
  {
   var repo=SelectedHub;if(repo is null)return;
-  try{_hub.SetToken(_token.Text);_status.Text="Retrieving Hub repository details…";_activity.Text="Downloading repository metadata from Hugging Face.";var card=await _hub.GetModelCardAsync(Type,repo.RepositoryId,"main",_closing.Token);string temp=Path.Combine(Path.GetTempPath(),"HFRepoExplorer",Guid.NewGuid().ToString("N"));var html=await OfflineModelCardBuilder.BuildOfflineReplicaAsync(card,temp,repo.RepositoryId,Type,"main",_closing.Token);ShowModelCardHtmlDialog(repo.RepositoryId,html,"Hugging Face Model Card");_status.Text="Model Card loaded: "+repo.RepositoryId;}
+  try{_hub.SetToken(_token.Text);_status.Text="Retrieving Hub repository details…";_activity.Text="Downloading repository metadata from Hugging Face.";var card=await _hub.GetModelCardAsync(Type,repo.RepositoryId,"main",_closing.Token);string temp=Path.Combine(Path.GetTempPath(),"HFRepoExplorer",Guid.NewGuid().ToString("N"));var html=await OfflineModelCardBuilder.BuildOfflineReplicaAsync(card,temp,repo.RepositoryId,Type,"main",_token.Text,_closing.Token);ShowModelCardHtmlDialog(repo.RepositoryId,html,"Hugging Face Model Card");_status.Text="Model Card loaded: "+repo.RepositoryId;}
   catch(Exception ex){ShowError(ex);}
  }
  private async Task OpenLocalRepositoryDetailsAsync()
@@ -192,7 +192,7 @@ public sealed class MainForm:Form
    {
     var file=Path.Combine(row.LocalPath,"ModelCard.md");var legacy=Path.Combine(row.LocalPath,"README.md");var card=File.Exists(file)?await File.ReadAllTextAsync(file,_closing.Token):File.Exists(legacy)?await File.ReadAllTextAsync(legacy,_closing.Token):"";
     if(string.IsNullOrWhiteSpace(card)){MessageBox.Show(this,"No locally saved Model Card is available for this repository. Use Download repo info or Check repo updates while online to retrieve it.","Model Card unavailable",MessageBoxButtons.OK,MessageBoxIcon.Information);return;}
-    htmlFile=await OfflineModelCardBuilder.BuildOfflineReplicaAsync(card,row.LocalPath,row.RepositoryId,row.Type,"main",_closing.Token);
+    htmlFile=await OfflineModelCardBuilder.BuildOfflineReplicaAsync(card,row.LocalPath,row.RepositoryId,row.Type,"main",_token.Text,_closing.Token);
    }
    _status.Text="Opening offline Model Card replica.";ShowModelCardHtmlDialog(row.RepositoryId,htmlFile,"Local archive — offline HTML replica");
   }
@@ -231,7 +231,7 @@ public sealed class MainForm:Form
  private async Task CheckSelectedRepositoryUpdatesAsync()
  {
   if(SelectedLocal is not{} row){MessageBox.Show(this,"Select a local repository first.");return;}
-  try{_hub.SetToken(_token.Text);_checkUpdates.Enabled=false;_status.Text="Checking Hugging Face for repository updates…";_activity.Text="Refreshing stars, repository metadata, and Model Card while preserving the previous snapshot in history.";var metadata=await _hub.GetRepositoryInfoJsonAsync(row.Type,row.RepositoryId,_closing.Token);var latest=await _hub.GetRepositoryInfoAsync(row.Type,row.RepositoryId,_closing.Token);var card=await _hub.GetModelCardAsync(row.Type,row.RepositoryId,"main",_closing.Token);await OfflineModelCardBuilder.BuildOfflineReplicaAsync(card,row.LocalPath,row.RepositoryId,row.Type,"main",_closing.Token);_catalog.SaveRepositoryInfo(_archive.Text,row.Type,row.RepositoryId,metadata,card,latest.Likes,latest.LastModified);_status.Text=$"Repository updated: {row.RepositoryId} — {latest.Likes:N0} stars";_activity.Text="Latest metadata and Model Card saved; previous versions retained in repo-info-history.jsonl.";RefreshLocal();UpdateHubDownloadedStatus();}
+  try{_hub.SetToken(_token.Text);_checkUpdates.Enabled=false;_status.Text="Checking Hugging Face for repository updates…";_activity.Text="Refreshing stars, repository metadata, and Model Card while preserving the previous snapshot in history.";var metadata=await _hub.GetRepositoryInfoJsonAsync(row.Type,row.RepositoryId,_closing.Token);var latest=await _hub.GetRepositoryInfoAsync(row.Type,row.RepositoryId,_closing.Token);var card=await _hub.GetModelCardAsync(row.Type,row.RepositoryId,"main",_closing.Token);await OfflineModelCardBuilder.BuildOfflineReplicaAsync(card,row.LocalPath,row.RepositoryId,row.Type,"main",_token.Text,_closing.Token);_catalog.SaveRepositoryInfo(_archive.Text,row.Type,row.RepositoryId,metadata,card,latest.Likes,latest.LastModified);_status.Text=$"Repository updated: {row.RepositoryId} — {latest.Likes:N0} stars";_activity.Text="Latest metadata and Model Card saved; previous versions retained in repo-info-history.jsonl.";RefreshLocal();UpdateHubDownloadedStatus();}
   catch(Exception ex){ShowError(ex);}finally{_checkUpdates.Enabled=true;}
  }
  private async Task DeleteSelectedRepositoryAsync()
