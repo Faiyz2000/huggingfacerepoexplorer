@@ -9,6 +9,7 @@ public sealed class HubRepository
  [JsonPropertyName("pipeline_tag")] public string? PipelineTag {get;set;}
  [JsonPropertyName("tags")] public List<string> Tags {get;set;}=[];
  [JsonPropertyName("lastModified")] public string? LastModified {get;set;}
+ [JsonIgnore] public string DownloadedLocally {get;set;}="No";
  public string RepositoryId=>string.IsNullOrWhiteSpace(ModelId)?Id:ModelId;
  public string LastModifiedLabel=>DateTime.TryParse(LastModified,out var d)?d.ToLocalTime().ToString("yyyy-MM-dd HH:mm"):"—";
 }
