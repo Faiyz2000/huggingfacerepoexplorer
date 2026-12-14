@@ -16,7 +16,7 @@ public sealed class LocalArchiveCatalog
         var folder=RepoPath(root,type,id);if(!Directory.Exists(folder))return false;
         try{return Directory.EnumerateFiles(folder,"*",SearchOption.AllDirectories).Any(f=>!IsArchiveMetadataFile(f));}catch{return false;}
     }
-    private static bool IsArchiveMetadataFile(string path)=>Path.GetFileName(path) is ".hfarchive.json" or "repo-info.json" or "ModelCard.md" or "repo-info-history.jsonl" or "README.md";
+    private static bool IsArchiveMetadataFile(string path)=>Path.GetFileName(path) is ".hfarchive.json" or "repo-info.json" or "ModelCard.md" or "ModelCard.html" or "repo-info-history.jsonl" or "README.md" || path.Contains(Path.DirectorySeparatorChar+"ModelCardAssets"+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase);
     public void SaveRepositoryInfo(string root,string type,string id,string metadataJson,string modelCard,int stars,string? lastModified)
     {
         var folder=RepoPath(root,type,id);Directory.CreateDirectory(folder);File.WriteAllText(Path.Combine(folder,"repo-info.json"),metadataJson);File.WriteAllText(Path.Combine(folder,"ModelCard.md"),modelCard??"");
