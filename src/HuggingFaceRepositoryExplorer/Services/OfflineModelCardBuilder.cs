@@ -12,7 +12,7 @@ public static class OfflineModelCardBuilder
     private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().UseAdvancedExtensions().Build();
     private static readonly Regex ImagePattern = new(@"!\[(?<alt>[^\]]*)\]\((?<url><[^>]+>|[^)\s]+)(?<tail>[^)]*)\)", RegexOptions.Compiled);
 
-    public static async Task<string> BuildOfflineReplicaAsync(string markdown, string outputDirectory, string repositoryId, string type, string revision, CancellationToken ct)
+    public static async Task<string> BuildOfflineReplicaAsync(string markdown, string outputDirectory, string repositoryId, string type, string revision, string? token, CancellationToken ct)
     {
         Directory.CreateDirectory(outputDirectory);
         string assetsDirectory = Path.Combine(outputDirectory, "ModelCardAssets");
@@ -35,7 +35,9 @@ public static class OfflineModelCardBuilder
                     try
                     {
                         var uri = Uri.TryCreate(rawUrl, UriKind.Absolute, out var absolute) ? absolute : new Uri(new Uri(baseUrl), rawUrl);
-                        using var response = await Http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, ct);
+                        using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+                        if (!string.IsNullOrWhiteSpace(token) && (uri.Host.Equals("huggingface.co", StringComparison.OrdinalIgnoreCase) || uri.Host.EndsWith(".huggingface.co", StringComparison.OrdinalIgnoreCase))) request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token.Trim());
+                        using var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
                         response.EnsureSuccessStatusCode();
                         var bytes = await response.Content.ReadAsByteArrayAsync(ct);
                         string extension = Path.GetExtension(uri.AbsolutePath);
