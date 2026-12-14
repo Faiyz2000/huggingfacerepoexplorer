@@ -10,6 +10,7 @@ public sealed class MainForm:Form
  private readonly DataGridView _hubGrid=new(),_localGrid=new();
  private readonly Label _status=new(),_activity=new(); private readonly ProgressBar _progress=new();
  private SplitContainer? _workspaceSplit;
+ private bool _splitInitialized;
  private readonly Button _search=new(),_download=new(),_downloadInfo=new(),_viewInfo=new(),_fontPlus=new(),_fontMinus=new(),_refresh=new(),_archiveToggle=new();
  private readonly System.Windows.Forms.Timer _progressTimer=new(){Interval=500};
  private readonly CancellationTokenSource _closing=new();
@@ -21,17 +22,19 @@ public sealed class MainForm:Form
  {
   Text="Hugging Face Repository Explorer";MinimumSize=new Size(1120,700);Size=new Size(1500,900);StartPosition=FormStartPosition.CenterScreen;
   BackColor=Color.FromArgb(17,24,39);ForeColor=Color.FromArgb(229,231,235);Font=new Font("Segoe UI",9.5F);BuildInterface();
-  _progressTimer.Tick+=(_,_)=>RefreshProgress();Shown+=async(_,_)=>{RefreshLocal();await SearchHubAsync();};
+  _progressTimer.Tick+=(_,_)=>RefreshProgress();Shown+=async(_,_)=>{InitializeWorkspaceSplit();RefreshLocal();await SearchHubAsync();};
   FormClosed+=(_,_)=>{_progressTimer.Stop();_closing.Cancel();_hub.Dispose();_progressTimer.Dispose();};
  }
  private void BuildInterface()
  {
   var root=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=3,Padding=new Padding(12),BackColor=BackColor};
-  root.RowStyles.Add(new RowStyle(SizeType.Absolute,128));root.RowStyles.Add(new RowStyle(SizeType.Percent,100));root.RowStyles.Add(new RowStyle(SizeType.Absolute,64));Controls.Add(root);
+  root.RowStyles.Add(new RowStyle(SizeType.Absolute,158));root.RowStyles.Add(new RowStyle(SizeType.Percent,100));root.RowStyles.Add(new RowStyle(SizeType.Absolute,64));Controls.Add(root);
   var header=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=2,BackColor=Color.FromArgb(31,41,55),Padding=new Padding(10)};
-  header.RowStyles.Add(new RowStyle(SizeType.Absolute,38));header.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-  var heading=new Label{Text="HUGGING FACE  /  HUB EXPLORER     —     Discover. Inspect. Archive.",Dock=DockStyle.Fill,ForeColor=Color.FromArgb(250,204,21),Font=new Font("Segoe UI Semibold",15),TextAlign=ContentAlignment.MiddleLeft};header.Controls.Add(heading,0,0);
-  var inputs=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=6,RowCount=2};inputs.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,115));inputs.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));inputs.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,115));inputs.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,110));inputs.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,145));inputs.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,95));
+  header.RowStyles.Add(new RowStyle(SizeType.Absolute,42));header.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+  var headingBar=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,BackColor=Color.FromArgb(31,41,55)};headingBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));headingBar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,150));
+  var heading=new Label{Text="HUGGING FACE  /  HUB EXPLORER     —     Discover. Inspect. Archive.",Dock=DockStyle.Fill,ForeColor=Color.FromArgb(250,204,21),Font=new Font("Segoe UI Semibold",15),TextAlign=ContentAlignment.MiddleLeft};
+  var version=new Label{Text="Version "+(System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3)??"1.0.3"),Dock=DockStyle.Fill,ForeColor=Color.FromArgb(156,163,175),Font=new Font("Segoe UI",9),TextAlign=ContentAlignment.MiddleRight};headingBar.Controls.Add(heading,0,0);headingBar.Controls.Add(version,1,0);header.Controls.Add(headingBar,0,0);
+  var inputs=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=6,RowCount=2,Padding=new Padding(0,3,0,0)};inputs.RowStyles.Add(new RowStyle(SizeType.Percent,50));inputs.RowStyles.Add(new RowStyle(SizeType.Percent,50));inputs.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,115));inputs.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));inputs.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,115));inputs.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,110));inputs.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,145));inputs.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,95));
   _kind.DropDownStyle=ComboBoxStyle.DropDownList;_kind.Items.AddRange(["Models","Datasets","Spaces"]);_kind.SelectedIndex=0;StyleInput(_kind);
   _query.Dock=DockStyle.Fill;_query.PlaceholderText="Enter search terms, owner/repository, or Hugging Face URL";StyleInput(_query);
   _search.Text="Search Hub";StyleButton(_search,Color.FromArgb(217,119,6));_search.Click+=async(_,_)=>await SearchHubAsync();_query.KeyDown+=async(_,e)=>{if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;await SearchHubAsync();}};
@@ -40,16 +43,18 @@ public sealed class MainForm:Form
   var browse=new Button{Text="Browse…"};StyleButton(browse,Color.FromArgb(75,85,99));browse.Click+=(_,_)=>{using var d=new FolderBrowserDialog{SelectedPath=_archive.Text};if(d.ShowDialog(this)==DialogResult.OK){_archive.Text=d.SelectedPath;RefreshLocal();}};
   inputs.Controls.Add(_kind,0,0);inputs.Controls.Add(_query,1,0);inputs.Controls.Add(_search,2,0);inputs.Controls.Add(tokenLabel,3,0);inputs.Controls.Add(_token,4,0);inputs.Controls.Add(_archive,1,1);inputs.Controls.Add(pathLabel,0,1);inputs.Controls.Add(browse,5,1);
   header.Controls.Add(inputs,0,1);root.Controls.Add(header,0,0);
-  var split=new SplitContainer{Dock=DockStyle.Fill,Orientation=Orientation.Vertical,SplitterWidth=8,BorderStyle=BorderStyle.Fixed3D,BackColor=Color.FromArgb(75,85,99),FixedPanel=FixedPanel.None};
-  _workspaceSplit=split;split.SizeChanged+=(_,_)=>SetWorkspaceSplit();
-  split.Panel1.Padding=new Padding(5);split.Panel2.Padding=new Padding(5);root.Controls.Add(split,0,1);
-  BuildHubPane(split.Panel1);BuildLocalPane(split.Panel2);
+  var split=new SplitContainer{Dock=DockStyle.Fill,Orientation=Orientation.Vertical,SplitterWidth=12,BorderStyle=BorderStyle.Fixed3D,BackColor=Color.FromArgb(107,114,128),FixedPanel=FixedPanel.None,Panel1MinSize=0,Panel2MinSize=0};
+  _workspaceSplit=split;split.Panel1.Padding=new Padding(4);split.Panel2.Padding=new Padding(4);root.Controls.Add(split,0,1);
+  var leftFrame=new Panel{Dock=DockStyle.Fill,BorderStyle=BorderStyle.FixedSingle,BackColor=Color.FromArgb(17,24,39),Padding=new Padding(3)};
+  var rightFrame=new Panel{Dock=DockStyle.Fill,BorderStyle=BorderStyle.FixedSingle,BackColor=Color.FromArgb(17,24,39),Padding=new Padding(3)};
+  split.Panel1.Controls.Add(leftFrame);split.Panel2.Controls.Add(rightFrame);
+  BuildHubPane(leftFrame);BuildLocalPane(rightFrame);
   var footer=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=2,Padding=new Padding(3)};footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,260));footer.RowStyles.Add(new RowStyle(SizeType.Absolute,28));footer.RowStyles.Add(new RowStyle(SizeType.Absolute,28));
   _status.Text="Ready — Hugging Face Hub";_status.ForeColor=Color.Silver;_status.TextAlign=ContentAlignment.MiddleLeft;_progress.Dock=DockStyle.Fill;_progress.Minimum=0;_progress.Maximum=1000;
   _activity.Text="Hub search results are shown on the left; actual local archive folders are shown on the right.";_activity.ForeColor=Color.FromArgb(156,163,175);_activity.TextAlign=ContentAlignment.MiddleLeft;
   footer.Controls.Add(_status,0,0);footer.Controls.Add(_progress,1,0);footer.Controls.Add(_activity,0,1);footer.SetColumnSpan(_activity,2);root.Controls.Add(footer,0,2);
  }
- private void SetWorkspaceSplit(){if(_workspaceSplit is not{} s||s.Width<850)return;try{s.SplitterDistance=Math.Clamp(s.Width/2,420,s.Width-420);s.Panel1MinSize=420;s.Panel2MinSize=420;}catch(InvalidOperationException){}}
+ private void InitializeWorkspaceSplit(){if(_splitInitialized||_workspaceSplit is not{} s)return;_splitInitialized=true;if(s.Width<900)return;try{s.Panel1MinSize=420;s.Panel2MinSize=420;s.SplitterDistance=Math.Clamp(s.Width/2,420,s.Width-420);}catch(InvalidOperationException){s.Panel1MinSize=0;s.Panel2MinSize=0;}}
  private void BuildHubPane(Control host)
  {
   var layout=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=3,BackColor=Color.FromArgb(17,24,39),Padding=new Padding(3)};
