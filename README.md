@@ -2,6 +2,12 @@
 
 A Windows desktop application for discovering Hugging Face Hub repositories and maintaining a local archive catalogue.
 
+## Main workspace
+
+The main window displays Hugging Face search and the local archive side by side in two bordered, resizable panes. Drag the center divider to resize either pane. Search accepts both the Search Hub button and Enter in the search field. Both grids support sorting by clicking column headers.
+
+The Local Archive pane scans the actual archive directory on disk (`models`, `datasets`, and `spaces`) and does not populate itself with remote search results. It discovers owner/repository folders even when they were copied into the archive outside this application. Its index supplies metadata such as stars and archived state where available.
+
 ## Main views
 
 - **Hugging Face Search** — search Models, Datasets, and Spaces; view repository/owner, downloads, stars, task, and last-updated metadata; download the selected repository.
