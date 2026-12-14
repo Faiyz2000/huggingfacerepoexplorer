@@ -10,7 +10,7 @@ public static class OfflineModelCardBuilder
 {
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(3) };
     private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().UseAdvancedExtensions().Build();
-    private static readonly Regex ImagePattern = new(@"!\\[(?<alt>[^\\]]*)\\]\\((?<url><[^>]+>|[^)\\s]+)(?<tail>[^)]*)\\)", RegexOptions.Compiled);
+    private static readonly Regex ImagePattern = new(@"!\[(?<alt>[^\]]*)\]\((?<url><[^>]+>|[^)\s]+)(?<tail>[^)]*)\)", RegexOptions.Compiled);
 
     public static async Task<string> BuildOfflineReplicaAsync(string markdown, string outputDirectory, string repositoryId, string type, string revision, CancellationToken ct)
     {
@@ -20,34 +20,39 @@ public static class OfflineModelCardBuilder
         string prefix = type switch { "dataset" => "datasets/", "space" => "spaces/", _ => "" };
         string baseUrl = $"https://huggingface.co/{prefix}{string.Join("/", repositoryId.Split('/').Select(Uri.EscapeDataString))}/resolve/{Uri.EscapeDataString(revision)}/";
         var replacements = new Dictionary<string, string>(StringComparer.Ordinal);
-        string localizedMarkdown = await ImagePattern.ReplaceAsync(markdown ?? "", async match =>
+        string sourceMarkdown = markdown ?? "";
+        var output = new StringBuilder(sourceMarkdown.Length);
+        int cursor = 0;
+        foreach (Match match in ImagePattern.Matches(sourceMarkdown))
         {
+            output.Append(sourceMarkdown, cursor, match.Index - cursor);
             string rawUrl = match.Groups["url"].Value.Trim('<', '>');
-            if (string.IsNullOrWhiteSpace(rawUrl) || rawUrl.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
-                return match.Value;
-            if (!replacements.TryGetValue(rawUrl, out var localReference))
+            string localReference = rawUrl;
+            if (!string.IsNullOrWhiteSpace(rawUrl) && !rawUrl.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
             {
-                try
+                if (!replacements.TryGetValue(rawUrl, out localReference!))
                 {
-                    var uri = Uri.TryCreate(rawUrl, UriKind.Absolute, out var absolute) ? absolute : new Uri(new Uri(baseUrl), rawUrl);
-                    using var response = await Http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, ct);
-                    response.EnsureSuccessStatusCode();
-                    var bytes = await response.Content.ReadAsByteArrayAsync(ct);
-                    string extension = Path.GetExtension(uri.AbsolutePath);
-                    if (string.IsNullOrWhiteSpace(extension) || extension.Length > 8) extension = ".img";
-                    string name = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(rawUrl))).ToLowerInvariant()[..20] + extension;
-                    await File.WriteAllBytesAsync(Path.Combine(assetsDirectory, name), bytes, ct);
-                    localReference = "ModelCardAssets/" + name;
+                    try
+                    {
+                        var uri = Uri.TryCreate(rawUrl, UriKind.Absolute, out var absolute) ? absolute : new Uri(new Uri(baseUrl), rawUrl);
+                        using var response = await Http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, ct);
+                        response.EnsureSuccessStatusCode();
+                        var bytes = await response.Content.ReadAsByteArrayAsync(ct);
+                        string extension = Path.GetExtension(uri.AbsolutePath);
+                        if (string.IsNullOrWhiteSpace(extension) || extension.Length > 8) extension = ".img";
+                        string name = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(rawUrl))).ToLowerInvariant()[..20] + extension;
+                        await File.WriteAllBytesAsync(Path.Combine(assetsDirectory, name), bytes, ct);
+                        localReference = "ModelCardAssets/" + name;
+                    }
+                    catch { localReference = rawUrl; }
                     replacements[rawUrl] = localReference;
                 }
-                catch
-                {
-                    replacements[rawUrl] = rawUrl;
-                    localReference = rawUrl;
-                }
             }
-            return $"![{match.Groups["alt"].Value}]({localReference}{match.Groups["tail"].Value})";
-        });
+            output.Append("![").Append(match.Groups["alt"].Value).Append("](").Append(localReference).Append(match.Groups["tail"].Value).Append(')');
+            cursor = match.Index + match.Length;
+        }
+        output.Append(sourceMarkdown, cursor, sourceMarkdown.Length - cursor);
+        string localizedMarkdown = output.ToString();
         string rendered = Markdown.ToHtml(localizedMarkdown, Pipeline);
         string safeTitle = System.Net.WebUtility.HtmlEncode(repositoryId);
         string html = $$"""
