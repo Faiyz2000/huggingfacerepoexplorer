@@ -15,7 +15,7 @@ public sealed class HuggingFaceHubClient:IDisposable
  private static readonly JsonSerializerOptions JsonOptions=new(){PropertyNameCaseInsensitive=true};
  public HuggingFaceHubClient()=>_http.DefaultRequestHeaders.UserAgent.ParseAdd("HuggingFaceRepositoryExplorer/1.1");
  public void SetToken(string? token)=>_http.DefaultRequestHeaders.Authorization=string.IsNullOrWhiteSpace(token)?null:new AuthenticationHeaderValue("Bearer",token.Trim());
- public async Task<IReadOnlyList<HubRepository>> SearchAsync(string type,string query,int limit,CancellationToken ct){string url=$"https://huggingface.co/api/{Endpoint(type)}?search={Uri.EscapeDataString(query)}&limit={limit}&sort=downloads&direction=-1&expand[]=usedStorage";using var response=await _http.GetAsync(url,ct);await EnsureSuccess(response);await using var stream=await response.Content.ReadAsStreamAsync(ct);return await JsonSerializer.DeserializeAsync<List<HubRepository>>(stream,JsonOptions,ct)??[];}
+ public async Task<IReadOnlyList<HubRepository>> SearchAsync(string type,string query,int limit,CancellationToken ct){string url=$"https://huggingface.co/api/{Endpoint(type)}?search={Uri.EscapeDataString(query)}&limit={limit}&sort=downloads&direction=-1{SearchExpand(type)}";using var response=await _http.GetAsync(url,ct);await EnsureSuccess(response);await using var stream=await response.Content.ReadAsStreamAsync(ct);return await JsonSerializer.DeserializeAsync<List<HubRepository>>(stream,JsonOptions,ct)??[];}
  public async Task<string> GetRepositoryInfoJsonAsync(string type,string repoId,CancellationToken ct){string url=$"https://huggingface.co/api/{Endpoint(type)}/{EscapeRepo(repoId)}";using var response=await _http.GetAsync(url,ct);await EnsureSuccess(response);return await response.Content.ReadAsStringAsync(ct);}
  public async Task<string> GetModelCardAsync(string type,string repoId,string revision,CancellationToken ct)
  {
@@ -43,6 +43,7 @@ public sealed class HuggingFaceHubClient:IDisposable
   progress.Report(new(files.Count,files.Count,"Complete",total,total,received,total,TimeSpan.Zero));
  }
  private static TimeSpan? EstimateRemaining(Stopwatch sw,long received,long total)=>received>0&&total>received?TimeSpan.FromSeconds(sw.Elapsed.TotalSeconds*(total-received)/received):null;
+ private static string SearchExpand(string type)=>type switch{"space"=>"&expand[]=likes&expand[]=lastModified&expand[]=usedStorage","dataset"=>"&expand[]=downloads&expand[]=likes&expand[]=lastModified&expand[]=usedStorage",_=>"&expand[]=downloads&expand[]=likes&expand[]=pipeline_tag&expand[]=lastModified&expand[]=usedStorage"};
  private static string Endpoint(string type)=>type switch{"dataset"=>"datasets","space"=>"spaces",_=>"models"};
  private static string EscapeRepo(string id)=>string.Join("/",id.Split('/').Select(Uri.EscapeDataString));
  private static string EscapePath(string path)=>string.Join("/",path.Split('/').Select(Uri.EscapeDataString));
