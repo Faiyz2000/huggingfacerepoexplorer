@@ -11,7 +11,8 @@ public sealed class MainForm:Form
  private readonly Label _status=new(),_activity=new(); private readonly ProgressBar _progress=new();
  private SplitContainer? _workspaceSplit;
  private bool _splitInitialized;
- private readonly Button _search=new(),_download=new(),_downloadInfo=new(),_viewInfo=new(),_fontPlus=new(),_fontMinus=new(),_refresh=new(),_archiveToggle=new();
+ private readonly Button _search=new(),_download=new(),_downloadInfo=new(),_viewInfo=new(),_fontPlus=new(),_fontMinus=new(),_refresh=new(),_archiveToggle=new(),_localViewInfo=new(),_localFontPlus=new(),_localFontMinus=new(),_delete=new(),_checkUpdates=new();
+ private readonly Label _diskSpace=new();
  private readonly System.Windows.Forms.Timer _progressTimer=new(){Interval=500};
  private readonly CancellationTokenSource _closing=new();
  private float _gridFontSize=9F; private DownloadProgress? _latest; private bool _downloading; private string _log="";
@@ -77,7 +78,7 @@ public sealed class MainForm:Form
   browse.Click+=(_,_)=>{using var d=new FolderBrowserDialog{SelectedPath=_archive.Text};if(d.ShowDialog(this)==DialogResult.OK){_archive.Text=d.SelectedPath;RefreshLocal();}};
   inputs.Controls.Add(_kind,0,0);inputs.Controls.Add(_query,1,0);inputs.Controls.Add(_search,2,0);
   inputs.Controls.Add(tokenLabel,3,0);inputs.Controls.Add(_token,4,0);inputs.Controls.Add(pathLabel,0,1);
-  inputs.Controls.Add(_archive,1,1);inputs.SetColumnSpan(_archive,4);inputs.Controls.Add(browse,5,1);
+  inputs.Controls.Add(_archive,1,1);inputs.SetColumnSpan(_archive,4);inputs.Controls.Add(browse,5,1);_archive.TextChanged+=(_,_)=>UpdateDiskSpaceNote();
   header.Controls.Add(inputs,0,1);host.Controls.Add(header);
  }
  private void InitializeOuterSplit(){if(_outerSplitInitialized||_outerSplit is not{} s)return;_outerSplitInitialized=true;try{s.SplitterDistance=Math.Clamp(165,130,s.Height-400-s.SplitterWidth);s.Panel1MinSize=130;s.Panel2MinSize=400;}catch(InvalidOperationException){s.Panel1MinSize=0;s.Panel2MinSize=0;}}
@@ -85,26 +86,33 @@ public sealed class MainForm:Form
  private void BuildHubPane(Control host)
  {
   var layout=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=3,BackColor=Color.FromArgb(17,24,39),Padding=new Padding(3)};
-  layout.RowStyles.Add(new RowStyle(SizeType.Absolute,34));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,43));layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+  layout.RowStyles.Add(new RowStyle(SizeType.Absolute,34));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,76));layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));
   var title=new Label{Text="HUGGING FACE REPOSITORY SEARCH",Dock=DockStyle.Fill,ForeColor=Color.FromArgb(250,204,21),Font=new Font("Segoe UI Semibold",10),TextAlign=ContentAlignment.MiddleLeft};layout.Controls.Add(title,0,0);
-  var bar=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=false,AutoScroll=true};
+  var bar=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=true,AutoScroll=false};
   _download.Text="Download repository";StyleButton(_download,Color.FromArgb(13,148,136));_download.Width=160;_download.Click+=async(_,_)=>await DownloadSelectedAsync();
   _downloadInfo.Text="Download repo info";StyleButton(_downloadInfo,Color.FromArgb(37,99,235));_downloadInfo.Width=145;_downloadInfo.Click+=async(_,_)=>await DownloadRepositoryInfoAsync();
   _viewInfo.Text="View repo info";StyleButton(_viewInfo,Color.FromArgb(75,85,99));_viewInfo.Width=125;_viewInfo.Click+=async(_,_)=>await ViewRepositoryInfoAsync();
   _fontPlus.Text="Font +";StyleButton(_fontPlus,Color.FromArgb(75,85,99));_fontPlus.Width=68;_fontPlus.Click+=(_,_)=>ChangeGridFont(.5F);
   _fontMinus.Text="Font −";StyleButton(_fontMinus,Color.FromArgb(75,85,99));_fontMinus.Width=68;_fontMinus.Click+=(_,_)=>ChangeGridFont(-.5F);
   bar.Controls.AddRange([_download,_downloadInfo,_viewInfo,_fontPlus,_fontMinus]);layout.Controls.Add(bar,0,1);
-  ConfigureGrid(_hubGrid);_hubGrid.CellDoubleClick+=async(_,e)=>{if(e.RowIndex>=0)await OpenHubRepositoryDetailsAsync();};AddColumn(_hubGrid,"RepositoryId","REPOSITORY / OWNER",260);AddColumn(_hubGrid,"Downloads","DOWNLOADS",85);AddColumn(_hubGrid,"Likes","STARS",65);AddColumn(_hubGrid,"PipelineTag","TASK",130);AddColumn(_hubGrid,"LastModifiedLabel","LAST UPDATED",135);layout.Controls.Add(_hubGrid,0,2);host.Controls.Add(layout);
+  ConfigureGrid(_hubGrid);_hubGrid.CellDoubleClick+=async(_,e)=>{if(e.RowIndex>=0)await OpenHubRepositoryDetailsAsync();};AddColumn(_hubGrid,"RepositoryId","REPOSITORY / OWNER",230);AddColumn(_hubGrid,"DownloadedLocally","DOWNLOADED",90);AddColumn(_hubGrid,"Downloads","DOWNLOADS",85);AddColumn(_hubGrid,"Likes","STARS",65);AddColumn(_hubGrid,"PipelineTag","TASK",130);AddColumn(_hubGrid,"LastModifiedLabel","LAST UPDATED",135);layout.Controls.Add(_hubGrid,0,2);host.Controls.Add(layout);
  }
  private void BuildLocalPane(Control host)
  {
   var layout=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=3,BackColor=Color.FromArgb(17,24,39),Padding=new Padding(3)};
-  layout.RowStyles.Add(new RowStyle(SizeType.Absolute,34));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,43));layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-  var title=new Label{Text="LOCAL ARCHIVE CONTENTS",Dock=DockStyle.Fill,ForeColor=Color.FromArgb(250,204,21),Font=new Font("Segoe UI Semibold",10),TextAlign=ContentAlignment.MiddleLeft};layout.Controls.Add(title,0,0);
-  var bar=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=false,AutoScroll=true};
+  layout.RowStyles.Add(new RowStyle(SizeType.Absolute,34));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,76));layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+  var heading=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1};heading.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));heading.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+  var title=new Label{Text="LOCAL ARCHIVE CONTENTS",Dock=DockStyle.Fill,ForeColor=Color.FromArgb(250,204,21),Font=new Font("Segoe UI Semibold",10),TextAlign=ContentAlignment.MiddleLeft};
+  _diskSpace.Dock=DockStyle.Fill;_diskSpace.ForeColor=Color.FromArgb(134,239,172);_diskSpace.TextAlign=ContentAlignment.MiddleRight;_diskSpace.Font=new Font("Segoe UI Semibold",8.5F);heading.Controls.Add(title,0,0);heading.Controls.Add(_diskSpace,1,0);layout.Controls.Add(heading,0,0);
+  var bar=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=true,AutoScroll=false};
   _refresh.Text="Refresh local folder";StyleButton(_refresh,Color.FromArgb(75,85,99));_refresh.Width=145;_refresh.Click+=(_,_)=>RefreshLocal();
   _archiveToggle.Text="Mark as archived";StyleButton(_archiveToggle,Color.FromArgb(13,148,136));_archiveToggle.Width=145;_archiveToggle.Click+=(_,_)=>ToggleArchived();
-  bar.Controls.AddRange([_refresh,_archiveToggle]);layout.Controls.Add(bar,0,1);
+  _localViewInfo.Text="View repo info";StyleButton(_localViewInfo,Color.FromArgb(37,99,235));_localViewInfo.Width=125;_localViewInfo.Click+=async(_,_)=>await OpenLocalRepositoryDetailsAsync();
+  _localFontPlus.Text="Font +";StyleButton(_localFontPlus,Color.FromArgb(75,85,99));_localFontPlus.Width=68;_localFontPlus.Click+=(_,_)=>ChangeGridFont(.5F);
+  _localFontMinus.Text="Font −";StyleButton(_localFontMinus,Color.FromArgb(75,85,99));_localFontMinus.Width=68;_localFontMinus.Click+=(_,_)=>ChangeGridFont(-.5F);
+  _checkUpdates.Text="Check repo updates";StyleButton(_checkUpdates,Color.FromArgb(37,99,235));_checkUpdates.Width=145;_checkUpdates.Click+=async(_,_)=>await CheckSelectedRepositoryUpdatesAsync();
+  _delete.Text="Delete";StyleButton(_delete,Color.FromArgb(185,28,28));_delete.Width=78;_delete.Click+=async(_,_)=>await DeleteSelectedRepositoryAsync();
+  bar.Controls.AddRange([_refresh,_archiveToggle,_localViewInfo,_localFontPlus,_localFontMinus,_checkUpdates,_delete]);layout.Controls.Add(bar,0,1);
   ConfigureGrid(_localGrid);_localGrid.SelectionChanged+=(_,_)=>UpdateArchiveButton();_localGrid.CellDoubleClick+=async(_,e)=>{if(e.RowIndex>=0)await OpenLocalRepositoryDetailsAsync();};
   AddColumn(_localGrid,"Number","NO.",48);AddColumn(_localGrid,"RepositoryId","REPOSITORY / OWNER",220);AddColumn(_localGrid,"Availability","REPO INFO",90);AddColumn(_localGrid,"Language","LANGUAGE",110);AddColumn(_localGrid,"Stars","STARS",55);AddColumn(_localGrid,"Status","STATUS",95);AddColumn(_localGrid,"LastUpdated","LAST UPDATED",130);
   layout.Controls.Add(_localGrid,0,2);host.Controls.Add(layout);
@@ -117,32 +125,33 @@ public sealed class MainForm:Form
  {
   try{_hub.SetToken(_token.Text);_search.Enabled=false;_status.Text="Searching Hugging Face Hub…";_activity.Text="Resolving repository query…";
    var directId=ParseRepositoryId(_query.Text);var found=directId is null?await _hub.SearchAsync(Type,_query.Text.Trim(),100,_closing.Token):new List<HubRepository>{await _hub.GetRepositoryInfoAsync(Type,directId,_closing.Token)};
+   foreach(var item in found)item.DownloadedLocally=_catalog.IsDownloaded(_archive.Text,Type,item.RepositoryId)?"Yes":"No";
    _hubGrid.DataSource=null;_hubGrid.DataSource=new SortableBindingList<HubRepository>(found);_status.Text=$"{found.Count:N0} repositories found";_activity.Text="Select a Hub result to download. Local inventory is read from disk independently.";
   }catch(Exception ex){ShowError(ex);}finally{_search.Enabled=true;}
  }
  private async Task<HubRepository?> ResolveSelectedRepositoryAsync()
  {
-  var directId=ParseRepositoryId(_query.Text);if(directId is not null){_hub.SetToken(_token.Text);var repo=await _hub.GetRepositoryInfoAsync(Type,directId,_closing.Token);_hubGrid.DataSource=null;_hubGrid.DataSource=new SortableBindingList<HubRepository>([repo]);if(_hubGrid.Rows.Count>0){_hubGrid.ClearSelection();_hubGrid.Rows[0].Selected=true;_hubGrid.CurrentCell=_hubGrid.Rows[0].Cells[0];}return repo;}return SelectedHub;
+  var directId=ParseRepositoryId(_query.Text);if(directId is not null){_hub.SetToken(_token.Text);var repo=await _hub.GetRepositoryInfoAsync(Type,directId,_closing.Token);repo.DownloadedLocally=_catalog.IsDownloaded(_archive.Text,Type,repo.RepositoryId)?"Yes":"No";_hubGrid.DataSource=null;_hubGrid.DataSource=new SortableBindingList<HubRepository>([repo]);if(_hubGrid.Rows.Count>0){_hubGrid.ClearSelection();_hubGrid.Rows[0].Selected=true;_hubGrid.CurrentCell=_hubGrid.Rows[0].Cells[0];}return repo;}return SelectedHub;
  }
  private async Task DownloadSelectedAsync()
  {
   HubRepository? repo;try{repo=await ResolveSelectedRepositoryAsync();}catch(Exception ex){ShowError(ex);return;}if(repo is null){MessageBox.Show(this,"Select a Hub result or enter a Hugging Face URL / owner/repository ID.");return;}
   if(string.IsNullOrWhiteSpace(_archive.Text)){MessageBox.Show(this,"Choose an archive destination.");return;}
-  try{_hub.SetToken(_token.Text);_download.Enabled=false;_progress.Value=0;_latest=null;_downloading=true;_log=_catalog.CreateLogFile(_archive.Text,repo.RepositoryId,Type);_catalog.WriteLog(_log,"DOWNLOAD START");_activity.Text="Preparing repository file list…";_progressTimer.Start();var progress=new Progress<DownloadProgress>(p=>_latest=p);await _hub.DownloadRepositoryAsync(Type,repo.RepositoryId,"main",_archive.Text,progress,_closing.Token);_catalog.SaveDownloaded(_archive.Text,repo,Type);_catalog.WriteLog(_log,"DOWNLOAD COMPLETE");_status.Text="Archive complete: "+Path.Combine(_archive.Text,Type+"s",repo.RepositoryId);_activity.Text="Download completed.";_progress.Value=1000;RefreshLocal();MessageBox.Show(this,"Repository download completed.",Text,MessageBoxButtons.OK,MessageBoxIcon.Information);}
+  try{_hub.SetToken(_token.Text);_download.Enabled=false;_progress.Value=0;_latest=null;_downloading=true;_log=_catalog.CreateLogFile(_archive.Text,repo.RepositoryId,Type);_catalog.WriteLog(_log,"DOWNLOAD START");_activity.Text="Retrieving repository metadata and Model Card…";_progressTimer.Start();var latestRepo=await _hub.GetRepositoryInfoAsync(Type,repo.RepositoryId,_closing.Token);var metadataJson=await _hub.GetRepositoryInfoJsonAsync(Type,repo.RepositoryId,_closing.Token);var modelCard=await _hub.GetModelCardAsync(Type,repo.RepositoryId,"main",_closing.Token);var progress=new Progress<DownloadProgress>(p=>_latest=p);await _hub.DownloadRepositoryAsync(Type,repo.RepositoryId,"main",_archive.Text,progress,_closing.Token);_catalog.SaveRepositoryInfo(_archive.Text,Type,repo.RepositoryId,metadataJson,modelCard,latestRepo.Likes,latestRepo.LastModified);_catalog.SaveDownloaded(_archive.Text,latestRepo,Type);_catalog.WriteLog(_log,"DOWNLOAD COMPLETE");_status.Text="Archive complete: "+Path.Combine(_archive.Text,Type+"s",repo.RepositoryId);UpdateHubDownloadedStatus();UpdateDiskSpaceNote();_activity.Text="Download completed.";_progress.Value=1000;RefreshLocal();MessageBox.Show(this,"Repository download completed.",Text,MessageBoxButtons.OK,MessageBoxIcon.Information);}
   catch(Exception ex){_catalog.WriteLog(_log,"ERROR | "+ex);_activity.Text="Download failed: "+ex.Message;ShowError(ex);}finally{_downloading=false;_progressTimer.Stop();_download.Enabled=true;}
  }
  private async Task DownloadRepositoryInfoAsync()
  {
-  try{var repo=await ResolveSelectedRepositoryAsync();if(repo is null){MessageBox.Show(this,"Select a Hub result or enter a repository URL / ID.");return;}_hub.SetToken(_token.Text);var endpoint=Type=="model"?"models":Type=="dataset"?"datasets":"spaces";var json=await _hub.GetRepositoryInfoJsonAsync(Type,repo.RepositoryId,_closing.Token);var folder=Path.Combine(_archive.Text,endpoint,repo.RepositoryId.Replace('/',Path.DirectorySeparatorChar));Directory.CreateDirectory(folder);var file=Path.Combine(folder,"repo-info.json");await File.WriteAllTextAsync(file,json,_closing.Token);_status.Text="Repository info saved: "+file;_activity.Text="Metadata JSON downloaded.";RefreshLocal();}catch(Exception ex){ShowError(ex);}
+  try{var repo=await ResolveSelectedRepositoryAsync();if(repo is null){MessageBox.Show(this,"Select a Hub result or enter a repository URL / ID.");return;}_hub.SetToken(_token.Text);var json=await _hub.GetRepositoryInfoJsonAsync(Type,repo.RepositoryId,_closing.Token);var latest=await _hub.GetRepositoryInfoAsync(Type,repo.RepositoryId,_closing.Token);var card=await _hub.GetModelCardAsync(Type,repo.RepositoryId,"main",_closing.Token);var folder=Path.Combine(_archive.Text,Type=="model"?"models":Type=="dataset"?"datasets":"spaces",repo.RepositoryId.Replace('/',Path.DirectorySeparatorChar));_catalog.SaveRepositoryInfo(_archive.Text,Type,repo.RepositoryId,json,card,latest.Likes,latest.LastModified);_status.Text="Repository information and Model Card saved: "+folder;_activity.Text="Model Card, current metadata, and update history saved.";RefreshLocal();UpdateHubDownloadedStatus();}catch(Exception ex){ShowError(ex);}
  }
  private async Task ViewRepositoryInfoAsync()
  {
-  try{var repo=await ResolveSelectedRepositoryAsync();if(repo is null){MessageBox.Show(this,"Select a Hub result or enter a repository URL / ID.");return;}_hub.SetToken(_token.Text);var json=await _hub.GetRepositoryInfoJsonAsync(Type,repo.RepositoryId,_closing.Token);using var doc=System.Text.Json.JsonDocument.Parse(json);using var dialog=new Form{Text="Repository information — "+repo.RepositoryId,Size=new Size(850,650),StartPosition=FormStartPosition.CenterParent,BackColor=Color.FromArgb(17,24,39)};var box=new TextBox{Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Both,Dock=DockStyle.Fill,WordWrap=false,Font=new Font("Consolas",10),BackColor=Color.FromArgb(31,41,55),ForeColor=Color.White,Text=System.Text.Json.JsonSerializer.Serialize(doc.RootElement,new System.Text.Json.JsonSerializerOptions{WriteIndented=true})};dialog.Controls.Add(box);dialog.ShowDialog(this);}catch(Exception ex){ShowError(ex);}
+  try{var repo=await ResolveSelectedRepositoryAsync();if(repo is null){MessageBox.Show(this,"Select a Hub result or enter a repository URL / ID.");return;}_hub.SetToken(_token.Text);var card=await _hub.GetModelCardAsync(Type,repo.RepositoryId,"main",_closing.Token);ShowModelCardDialog(repo.RepositoryId,card,"Hugging Face Model Card");}catch(Exception ex){ShowError(ex);}
  }
  private async Task OpenHubRepositoryDetailsAsync()
  {
   var repo=SelectedHub;if(repo is null)return;
-  try{_hub.SetToken(_token.Text);_status.Text="Retrieving Hub repository details…";_activity.Text="Downloading repository metadata from Hugging Face.";var json=await _hub.GetRepositoryInfoJsonAsync(Type,repo.RepositoryId,_closing.Token);ShowRepositoryInfoDialog(repo.RepositoryId,json,"Hugging Face Hub");_status.Text="Repository details loaded: "+repo.RepositoryId;}
+  try{_hub.SetToken(_token.Text);_status.Text="Retrieving Hub repository details…";_activity.Text="Downloading repository metadata from Hugging Face.";var card=await _hub.GetModelCardAsync(Type,repo.RepositoryId,"main",_closing.Token);ShowModelCardDialog(repo.RepositoryId,card,"Hugging Face Model Card");_status.Text="Model Card loaded: "+repo.RepositoryId;}
   catch(Exception ex){ShowError(ex);}
  }
  private async Task OpenLocalRepositoryDetailsAsync()
@@ -150,19 +159,19 @@ public sealed class MainForm:Form
   var row=SelectedLocal;if(row is null)return;
   try
   {
-   var file=Path.Combine(row.LocalPath,"repo-info.json");string json;
-   if(File.Exists(file)){json=await File.ReadAllTextAsync(file,_closing.Token);_status.Text="Opening saved repository information.";}
-   else
-   {
-    _hub.SetToken(_token.Text);_status.Text="Retrieving metadata for archived repository…";_activity.Text="Downloading repository information and saving it inside the local repository folder.";
-    json=await _hub.GetRepositoryInfoJsonAsync(row.Type,row.RepositoryId,_closing.Token);
-    await File.WriteAllTextAsync(file,json,_closing.Token);
-    _catalog.WriteLog(_log,"Repository metadata saved: "+file);
-    _status.Text="Repository information saved: "+file;
-   }
-   ShowRepositoryInfoDialog(row.RepositoryId,json,file);
+   var file=Path.Combine(row.LocalPath,"ModelCard.md");var legacy=Path.Combine(row.LocalPath,"README.md");var card=File.Exists(file)?await File.ReadAllTextAsync(file,_closing.Token):File.Exists(legacy)?await File.ReadAllTextAsync(legacy,_closing.Token):"";
+   if(string.IsNullOrWhiteSpace(card)){MessageBox.Show(this,"No locally saved Model Card is available for this repository. Use Download repo info or Check repo updates while online to retrieve it.","Model Card unavailable",MessageBoxButtons.OK,MessageBoxIcon.Information);return;}
+   _status.Text="Opening locally saved Model Card.";ShowModelCardDialog(row.RepositoryId,card,"Local archive — ModelCard.md");
   }
   catch(Exception ex){ShowError(ex);}
+ }
+ private void ShowModelCardDialog(string repositoryId,string markdown,string source)
+ {
+  using var dialog=new Form{Text="Model Card — "+repositoryId,Size=new Size(1050,760),MinimumSize=new Size(700,500),StartPosition=FormStartPosition.CenterParent,BackColor=Color.FromArgb(17,24,39)};
+  var layout=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=2,Padding=new Padding(8)};layout.RowStyles.Add(new RowStyle(SizeType.Absolute,28));layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+  var label=new Label{Text=source+"  |  Hugging Face README / Model Card",Dock=DockStyle.Fill,ForeColor=Color.FromArgb(250,204,21),TextAlign=ContentAlignment.MiddleLeft};
+  var box=new RichTextBox{ReadOnly=true,DetectUrls=true,WordWrap=true,Dock=DockStyle.Fill,Font=new Font("Segoe UI",10),BackColor=Color.FromArgb(31,41,55),ForeColor=Color.White,BorderStyle=BorderStyle.FixedSingle,Text=string.IsNullOrWhiteSpace(markdown)?"This repository does not publish a README / Model Card.":markdown};
+  layout.Controls.Add(label,0,0);layout.Controls.Add(box,0,1);dialog.Controls.Add(layout);dialog.ShowDialog(this);
  }
  private void ShowRepositoryInfoDialog(string repositoryId,string json,string source)
  {
@@ -183,8 +192,27 @@ public sealed class MainForm:Form
  }
  private void RefreshLocal()
  {
-  try{var rows=_catalog.GetRecords(_archive.Text);_localGrid.DataSource=null;_localGrid.DataSource=new SortableBindingList<LocalRepositoryRecord>(rows);_status.Text=$"{rows.Count:N0} repositories found in {_archive.Text}";_activity.Text="Local list reflects folders physically present under models, datasets, and spaces.";UpdateArchiveButton();}
+  try{var rows=_catalog.GetRecords(_archive.Text);UpdateDiskSpaceNote();_localGrid.DataSource=null;_localGrid.DataSource=new SortableBindingList<LocalRepositoryRecord>(rows);_status.Text=$"{rows.Count:N0} repositories found in {_archive.Text}";_activity.Text="Local list reflects folders physically present under models, datasets, and spaces.";UpdateArchiveButton();}
   catch(Exception ex){_status.Text="Unable to scan local archive";ShowError(ex);}
+ }
+ private async Task CheckSelectedRepositoryUpdatesAsync()
+ {
+  if(SelectedLocal is not{} row){MessageBox.Show(this,"Select a local repository first.");return;}
+  try{_hub.SetToken(_token.Text);_checkUpdates.Enabled=false;_status.Text="Checking Hugging Face for repository updates…";_activity.Text="Refreshing stars, repository metadata, and Model Card while preserving the previous snapshot in history.";var metadata=await _hub.GetRepositoryInfoJsonAsync(row.Type,row.RepositoryId,_closing.Token);var latest=await _hub.GetRepositoryInfoAsync(row.Type,row.RepositoryId,_closing.Token);var card=await _hub.GetModelCardAsync(row.Type,row.RepositoryId,"main",_closing.Token);_catalog.SaveRepositoryInfo(_archive.Text,row.Type,row.RepositoryId,metadata,card,latest.Likes,latest.LastModified);_status.Text=$"Repository updated: {row.RepositoryId} — {latest.Likes:N0} stars";_activity.Text="Latest metadata and Model Card saved; previous versions retained in repo-info-history.jsonl.";RefreshLocal();UpdateHubDownloadedStatus();}
+  catch(Exception ex){ShowError(ex);}finally{_checkUpdates.Enabled=true;}
+ }
+ private async Task DeleteSelectedRepositoryAsync()
+ {
+  if(SelectedLocal is not{} row){MessageBox.Show(this,"Select a local repository to delete.");return;}
+  var answer=MessageBox.Show(this,$"Permanently delete the local repository and all its downloaded files?\n\n{row.RepositoryId}\n{row.LocalPath}\n\nThis cannot be undone.","Confirm repository deletion",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2);
+  if(answer!=DialogResult.Yes)return;
+  try{_catalog.DeleteRepository(_archive.Text,row);RefreshLocal();UpdateHubDownloadedStatus();_status.Text="Deleted local repository: "+row.RepositoryId;_activity.Text="The local repository folder and its index entry were removed.";}catch(Exception ex){ShowError(ex);}
+ }
+ private void UpdateHubDownloadedStatus(){if(_hubGrid.DataSource is not SortableBindingList<HubRepository> list)return;foreach(var r in list)r.DownloadedLocally=_catalog.IsDownloaded(_archive.Text,Type,r.RepositoryId)?"Yes":"No";_hubGrid.Refresh();}
+ private void UpdateDiskSpaceNote()
+ {
+  try{var full=Path.GetFullPath(_archive.Text);var root=Path.GetPathRoot(full);if(string.IsNullOrWhiteSpace(root)){_diskSpace.Text="Free space: unavailable";return;}var drive=new DriveInfo(root);_diskSpace.Text=drive.IsReady?$"Free space: {FormatBytes(drive.AvailableFreeSpace)} ({drive.Name})":"Free space: drive unavailable";}
+  catch{_diskSpace.Text="Free space: unavailable";}
  }
  private void ToggleArchived(){if(SelectedLocal is not{} row)return;_catalog.SetArchived(_archive.Text,row,row.Status!="Archived");RefreshLocal();}
  private void UpdateArchiveButton(){if(SelectedLocal is not{} row){_archiveToggle.Enabled=false;return;}_archiveToggle.Enabled=row.Availability=="Available";_archiveToggle.Text=row.Status=="Archived"?"Remove archived mark":"Mark as archived";}
