@@ -9,6 +9,7 @@ public sealed class MainForm:Form
  private readonly ComboBox _kind=new(); private readonly TextBox _query=new(),_token=new(),_archive=new();
  private readonly DataGridView _hubGrid=new(),_localGrid=new();
  private readonly Label _status=new(),_activity=new(); private readonly ProgressBar _progress=new();
+ private SplitContainer? _workspaceSplit;
  private readonly Button _search=new(),_download=new(),_downloadInfo=new(),_viewInfo=new(),_fontPlus=new(),_fontMinus=new(),_refresh=new(),_archiveToggle=new();
  private readonly System.Windows.Forms.Timer _progressTimer=new(){Interval=500};
  private readonly CancellationTokenSource _closing=new();
@@ -39,7 +40,8 @@ public sealed class MainForm:Form
   var browse=new Button{Text="Browse…"};StyleButton(browse,Color.FromArgb(75,85,99));browse.Click+=(_,_)=>{using var d=new FolderBrowserDialog{SelectedPath=_archive.Text};if(d.ShowDialog(this)==DialogResult.OK){_archive.Text=d.SelectedPath;RefreshLocal();}};
   inputs.Controls.Add(_kind,0,0);inputs.Controls.Add(_query,1,0);inputs.Controls.Add(_search,2,0);inputs.Controls.Add(tokenLabel,3,0);inputs.Controls.Add(_token,4,0);inputs.Controls.Add(_archive,1,1);inputs.Controls.Add(pathLabel,0,1);inputs.Controls.Add(browse,5,1);
   header.Controls.Add(inputs,0,1);root.Controls.Add(header,0,0);
-  var split=new SplitContainer{Dock=DockStyle.Fill,Orientation=Orientation.Vertical,SplitterWidth=8,SplitterDistance=760,Panel1MinSize=420,Panel2MinSize=420,BorderStyle=BorderStyle.Fixed3D,BackColor=Color.FromArgb(75,85,99),FixedPanel=FixedPanel.None};
+  var split=new SplitContainer{Dock=DockStyle.Fill,Orientation=Orientation.Vertical,SplitterWidth=8,BorderStyle=BorderStyle.Fixed3D,BackColor=Color.FromArgb(75,85,99),FixedPanel=FixedPanel.None};
+  _workspaceSplit=split;split.SizeChanged+=(_,_)=>SetWorkspaceSplit();
   split.Panel1.Padding=new Padding(5);split.Panel2.Padding=new Padding(5);root.Controls.Add(split,0,1);
   BuildHubPane(split.Panel1);BuildLocalPane(split.Panel2);
   var footer=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=2,Padding=new Padding(3)};footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,260));footer.RowStyles.Add(new RowStyle(SizeType.Absolute,28));footer.RowStyles.Add(new RowStyle(SizeType.Absolute,28));
@@ -47,6 +49,7 @@ public sealed class MainForm:Form
   _activity.Text="Hub search results are shown on the left; actual local archive folders are shown on the right.";_activity.ForeColor=Color.FromArgb(156,163,175);_activity.TextAlign=ContentAlignment.MiddleLeft;
   footer.Controls.Add(_status,0,0);footer.Controls.Add(_progress,1,0);footer.Controls.Add(_activity,0,1);footer.SetColumnSpan(_activity,2);root.Controls.Add(footer,0,2);
  }
+ private void SetWorkspaceSplit(){if(_workspaceSplit is not{} s||s.Width<850)return;try{s.Panel1MinSize=420;s.Panel2MinSize=420;s.SplitterDistance=Math.Clamp(s.SplitterDistance,420,s.Width-420);}catch(InvalidOperationException){}}
  private void BuildHubPane(Control host)
  {
   var layout=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=3,BackColor=Color.FromArgb(17,24,39),Padding=new Padding(3)};
