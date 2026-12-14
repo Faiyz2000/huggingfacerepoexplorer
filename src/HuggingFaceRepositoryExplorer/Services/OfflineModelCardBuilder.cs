@@ -30,7 +30,7 @@ public static class OfflineModelCardBuilder
             string localReference = rawUrl;
             if (!string.IsNullOrWhiteSpace(rawUrl) && !rawUrl.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
             {
-                if (!replacements.TryGetValue(rawUrl, out localReference!))
+                if (!replacements.TryGetValue(rawUrl, out var cachedReference))
                 {
                     try
                     {
@@ -46,6 +46,10 @@ public static class OfflineModelCardBuilder
                     }
                     catch { localReference = rawUrl; }
                     replacements[rawUrl] = localReference;
+                }
+                else
+                {
+                    localReference = cachedReference;
                 }
             }
             output.Append("![").Append(match.Groups["alt"].Value).Append("](").Append(localReference).Append(match.Groups["tail"].Value).Append(')');
