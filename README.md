@@ -2,11 +2,13 @@
 
 A Windows desktop application for discovering Hugging Face Hub repositories and maintaining a local archive catalogue.
 
-Current application version: **1.0.3**.
+Current application version: **1.0.4**.
 
 ## Main workspace
 
-The main window displays Hugging Face search and the local archive side by side in two separately framed, visibly bordered panes. Drag the center divider to resize either pane. The application version is displayed in the top-right corner of the title header. Search accepts both the Search Hub button and Enter in the search field. Both grids support sorting by clicking column headers.
+The main window uses nested split containers: the header can be resized vertically against the main workspace, and the Hugging Face search pane can be resized horizontally against the local archive pane. Each section has a visible border and draggable splitter. The application version is displayed in the top-right corner of the header.
+
+Double-click a row in either repository grid to open its repository metadata in a separate window. Hub rows retrieve current metadata from the Hugging Face Hub API. Local archive rows open `repo-info.json` when present; if it is absent, the application retrieves the metadata from Hugging Face, saves it as `repo-info.json` inside that repository's local folder, and then displays it. Search accepts both the Search Hub button and Enter in the search field. Both grids support sorting by clicking column headers.
 
 The Local Archive pane scans the actual archive directory on disk (`models`, `datasets`, and `spaces`) and does not populate itself with remote search results. It discovers owner/repository folders even when they were copied into the archive outside this application. Its index supplies metadata such as stars and archived state where available.
 
