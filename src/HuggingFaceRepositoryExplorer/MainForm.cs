@@ -97,7 +97,7 @@ public sealed class MainForm:Form
   _fontPlus.Text="Font +";StyleButton(_fontPlus,Color.FromArgb(75,85,99));_fontPlus.Width=68;_fontPlus.Click+=(_,_)=>ChangeGridFont(.5F);
   _fontMinus.Text="Font −";StyleButton(_fontMinus,Color.FromArgb(75,85,99));_fontMinus.Width=68;_fontMinus.Click+=(_,_)=>ChangeGridFont(-.5F);
   bar.Controls.AddRange([_download,_downloadInfo,_viewInfo,_fontPlus,_fontMinus]);layout.Controls.Add(bar,0,1);
-  ConfigureGrid(_hubGrid);_hubGrid.CellDoubleClick+=async(_,e)=>{if(e.RowIndex>=0)await OpenHubRepositoryDetailsAsync();};AddColumn(_hubGrid,"RepositoryId","REPOSITORY / OWNER",210);AddColumn(_hubGrid,"RepoSizeLabel","REPO SIZE",85);AddColumn(_hubGrid,"DownloadedLocally","DOWNLOADED",90);AddColumn(_hubGrid,"Downloads","DOWNLOADS",85);AddColumn(_hubGrid,"Likes","STARS",65);AddColumn(_hubGrid,"PipelineTag","TASK",130);AddColumn(_hubGrid,"LastModifiedLabel","LAST UPDATED",135);layout.Controls.Add(_hubGrid,0,2);host.Controls.Add(layout);
+  ConfigureGrid(_hubGrid);_hubGrid.CellDoubleClick+=async(_,e)=>{if(e.RowIndex>=0)await OpenHubRepositoryDetailsAsync();};AddColumn(_hubGrid,"RepositoryId","REPOSITORY / OWNER",210);AddColumn(_hubGrid,"RepoSizeLabel","REPO SIZE (GiB)",100);AddColumn(_hubGrid,"DownloadedLocally","DOWNLOADED",90);AddColumn(_hubGrid,"Downloads","DOWNLOADS",85);AddColumn(_hubGrid,"Likes","STARS",65);AddColumn(_hubGrid,"PipelineTag","TASK",130);AddColumn(_hubGrid,"LastModifiedLabel","LAST UPDATED",135);layout.Controls.Add(_hubGrid,0,2);host.Controls.Add(layout);
  }
  private void BuildLocalPane(Control host)
  {
@@ -116,7 +116,7 @@ public sealed class MainForm:Form
   _delete.Text="Delete";StyleButton(_delete,Color.FromArgb(185,28,28));_delete.Width=78;_delete.Click+=async(_,_)=>await DeleteSelectedRepositoryAsync();
   bar.Controls.AddRange([_refresh,_archiveToggle,_localViewInfo,_localFontPlus,_localFontMinus,_checkUpdates,_delete]);layout.Controls.Add(bar,0,1);
   ConfigureGrid(_localGrid);_localGrid.SelectionChanged+=(_,_)=>UpdateArchiveButton();_localGrid.CellDoubleClick+=async(_,e)=>{if(e.RowIndex>=0)await OpenLocalRepositoryDetailsAsync();};
-  AddColumn(_localGrid,"Number","NO.",48);AddColumn(_localGrid,"RepositoryId","REPOSITORY / OWNER",195);AddColumn(_localGrid,"RepoSizeLabel","REPO SIZE",85);AddColumn(_localGrid,"Availability","REPO INFO",90);AddColumn(_localGrid,"Language","LANGUAGE",110);AddColumn(_localGrid,"Stars","STARS",55);AddColumn(_localGrid,"Status","STATUS",95);AddColumn(_localGrid,"LastUpdated","LAST UPDATED",130);
+  AddColumn(_localGrid,"Number","NO.",48);AddColumn(_localGrid,"RepositoryId","REPOSITORY / OWNER",195);AddColumn(_localGrid,"RepoSizeLabel","REPO SIZE (GiB)",100);AddColumn(_localGrid,"Availability","REPO INFO",90);AddColumn(_localGrid,"Language","LANGUAGE",110);AddColumn(_localGrid,"Stars","STARS",55);AddColumn(_localGrid,"Status","STATUS",95);AddColumn(_localGrid,"LastUpdated","LAST UPDATED",130);
   layout.Controls.Add(_localGrid,0,2);host.Controls.Add(layout);
  }
  private static void AddColumn(DataGridView g,string property,string header,int width)=>g.Columns.Add(new DataGridViewTextBoxColumn{DataPropertyName=property,HeaderText=header,Width=width,SortMode=DataGridViewColumnSortMode.Automatic});
@@ -127,13 +127,14 @@ public sealed class MainForm:Form
  {
   try{_hub.SetToken(_token.Text);_search.Enabled=false;_status.Text="Searching Hugging Face Hub…";_activity.Text="Resolving repository query…";
    var directId=ParseRepositoryId(_query.Text);var found=directId is null?await _hub.SearchAsync(Type,_query.Text.Trim(),100,_closing.Token):new List<HubRepository>{await _hub.GetRepositoryInfoAsync(Type,directId,_closing.Token)};
+   if(directId is not null)found[0].UsedStorage=await _hub.GetRepositorySizeAsync(Type,directId,"main",_closing.Token);
    foreach(var item in found)item.DownloadedLocally=_catalog.IsDownloaded(_archive.Text,Type,item.RepositoryId)?"Yes":"No";
    _hubGrid.DataSource=null;_hubGrid.DataSource=new SortableBindingList<HubRepository>(found);_status.Text=$"{found.Count:N0} repositories found";_activity.Text="Select a Hub result to download. Local inventory is read from disk independently.";
   }catch(Exception ex){ShowError(ex);}finally{_search.Enabled=true;}
  }
  private async Task<HubRepository?> ResolveSelectedRepositoryAsync()
  {
-  var directId=ParseRepositoryId(_query.Text);if(directId is not null){_hub.SetToken(_token.Text);var repo=await _hub.GetRepositoryInfoAsync(Type,directId,_closing.Token);repo.DownloadedLocally=_catalog.IsDownloaded(_archive.Text,Type,repo.RepositoryId)?"Yes":"No";_hubGrid.DataSource=null;_hubGrid.DataSource=new SortableBindingList<HubRepository>([repo]);if(_hubGrid.Rows.Count>0){_hubGrid.ClearSelection();_hubGrid.Rows[0].Selected=true;_hubGrid.CurrentCell=_hubGrid.Rows[0].Cells[0];}return repo;}return SelectedHub;
+  var directId=ParseRepositoryId(_query.Text);if(directId is not null){_hub.SetToken(_token.Text);var repo=await _hub.GetRepositoryInfoAsync(Type,directId,_closing.Token);repo.UsedStorage=await _hub.GetRepositorySizeAsync(Type,directId,"main",_closing.Token);repo.DownloadedLocally=_catalog.IsDownloaded(_archive.Text,Type,repo.RepositoryId)?"Yes":"No";_hubGrid.DataSource=null;_hubGrid.DataSource=new SortableBindingList<HubRepository>([repo]);if(_hubGrid.Rows.Count>0){_hubGrid.ClearSelection();_hubGrid.Rows[0].Selected=true;_hubGrid.CurrentCell=_hubGrid.Rows[0].Cells[0];}return repo;}return SelectedHub;
  }
  private async Task DownloadSelectedAsync()
  {
@@ -144,11 +145,10 @@ public sealed class MainForm:Form
   {
    _hub.SetToken(_token.Text);_activity.Text="Checking repository size before download…";
    var latestRepo=await _hub.GetRepositoryInfoAsync(Type,repo.RepositoryId,_closing.Token);
-   long repoSize=latestRepo.UsedStorage.GetValueOrDefault();
-   if(repoSize<=0)repoSize=await _hub.GetRepositorySizeAsync(Type,repo.RepositoryId,"main",_closing.Token);
+   long repoSize=await _hub.GetRepositorySizeAsync(Type,repo.RepositoryId,"main",_closing.Token);
    if(repoSize>2L*1024*1024*1024)
    {
-    var warning=$"This repository is {FormatBytes(repoSize)} in size.\n\nRepositories larger than 2 GB may take some time to download, depending on your internet connection.\n\nDo you want to continue?";
+    var warning=$"This repository is {FormatBytes(repoSize)} in size.\n\nRepositories larger than 2 GiB may take some time to download, depending on your internet connection.\n\nDo you want to continue?";
     if(MessageBox.Show(this,warning,"Large repository download",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes){_activity.Text="Download cancelled before transfer.";return;}
    }
    var metadataJson=await _hub.GetRepositoryInfoJsonAsync(Type,repo.RepositoryId,_closing.Token);
@@ -252,6 +252,6 @@ public sealed class MainForm:Form
  private void ChangeGridFont(float delta){_gridFontSize=Math.Clamp(_gridFontSize+delta,7F,18F);foreach(var grid in new[]{_hubGrid,_localGrid}){grid.DefaultCellStyle.Font=new Font("Segoe UI",_gridFontSize);grid.ColumnHeadersDefaultCellStyle.Font=new Font("Segoe UI Semibold",_gridFontSize);grid.RowTemplate.Height=(int)(_gridFontSize*3.1F);}}
  private void RefreshProgress(){if(!_downloading||_latest is not{} p)return;_progress.Value=Math.Clamp((int)(p.Fraction*1000),0,1000);_remainingTime.Text=p.EstimatedRemaining is{} eta?"ETA: "+FormatDuration(eta):"ETA: calculating…";_status.Text=$"Downloading {p.FileNumber}/{p.FileCount} files — {p.Percent:0.0}%";_activity.Text=$"{p.CurrentFile} | {FormatBytes(p.FileBytesReceived)} / {FormatBytes(p.FileBytesTotal)} | Total {FormatBytes(p.TotalBytesReceived)} / {FormatBytes(p.TotalBytes)}";}
  private static string FormatDuration(TimeSpan t){if(t<TimeSpan.Zero)t=TimeSpan.Zero;return t.TotalHours>=1?$"{(int)t.TotalHours:00}:{t.Minutes:00}:{t.Seconds:00}":$"{t.Minutes:00}:{t.Seconds:00}";}
- private static string FormatBytes(long b){string[] u=["B","KB","MB","GB","TB"];double n=b;int i=0;while(n>=1024&&i<u.Length-1){n/=1024;i++;}return $"{n:0.##} {u[i]}";}
+ private static string FormatBytes(long b){string[] u=["B","KiB","MiB","GiB","TiB"];double n=b;int i=0;while(n>=1024&&i<u.Length-1){n/=1024;i++;}return $"{n:0.##} {u[i]}";}
  private void ShowError(Exception ex)=>MessageBox.Show(this,ex.Message,"Hugging Face Hub error",MessageBoxButtons.OK,MessageBoxIcon.Warning);
 }
