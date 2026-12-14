@@ -89,7 +89,7 @@ public sealed class MainForm : Form
         controls.Controls.Add(browse, 4, 1);
         root.Controls.Add(controls, 0, 1);
 
-        var split = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Vertical, SplitterDistance = 400, Panel1MinSize = 300, Panel2MinSize = 280, BackColor = BackColor };
+        var split = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Vertical, Panel1MinSize = 300, Panel2MinSize = 280, BackColor = BackColor };
         ConfigureGrid(_repos);
         _repos.Columns.Add(new DataGridViewTextBoxColumn { DataPropertyName = "RepositoryId", HeaderText = "REPOSITORY", Width = 260 });
         _repos.Columns.Add(new DataGridViewTextBoxColumn { DataPropertyName = "Downloads", HeaderText = "DOWNLOADS", Width = 105 });
