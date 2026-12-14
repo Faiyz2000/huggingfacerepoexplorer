@@ -60,8 +60,9 @@ public sealed class LocalArchiveCatalog
             var marker=Path.Combine(p,".hfarchive.json");
             if(File.Exists(marker)){try{var m=JsonSerializer.Deserialize<Entry>(File.ReadAllText(marker),Opt);if(m!=null){e.Stars=m.Stars;e.LastModified=m.LastModified;e.Archived=m.Archived;}}catch{}}
             DateTime latest=DateTime.MinValue;foreach(var f in files){try{var t=File.GetLastWriteTime(f);if(t>latest)latest=t;}catch{}}
+            long repoBytes=0;foreach(var f in files){try{repoBytes+=new FileInfo(f).Length;}catch{}}
             var last=latest!=DateTime.MinValue?latest.ToString("yyyy-MM-dd HH:mm"):DateTime.TryParse(e.LastModified,out var hubDate)?hubDate.ToLocalTime().ToString("yyyy-MM-dd HH:mm"):"—";
-            rows.Add(new(){Number=rows.Count+1,RepositoryId=e.RepositoryId,Availability=available?"Available":"Missing",Language=available?Language(p):"Unknown",Stars=e.Stars,Status=!available?"Missing":e.Archived?"Archived":"Downloaded",LastUpdated=last,Type=e.Type,LastModifiedRaw=e.LastModified,LocalPath=p});
+            rows.Add(new(){Number=rows.Count+1,RepositoryId=e.RepositoryId,Availability=available?"Available":"Missing",Language=available?Language(p):"Unknown",Stars=e.Stars,Status=!available?"Missing":e.Archived?"Archived":"Downloaded",LastUpdated=last,RepoSizeBytes=repoBytes,Type=e.Type,LastModifiedRaw=e.LastModified,LocalPath=p});
         }
         Save(root,all);return rows;
     }
