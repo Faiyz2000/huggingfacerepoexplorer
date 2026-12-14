@@ -6,7 +6,9 @@ A Windows desktop application for discovering Hugging Face Hub repositories and 
 
 - **Hugging Face Search** — search Models, Datasets, and Spaces; view repository/owner, downloads, stars, task, and last-updated metadata; download the selected repository.
 - **Local Archive** — catalogue tracked repositories in a grid with No., repository/owner, Repo Info (Available/Missing), detected programming language, stars, Status (Downloaded/Missing/Archived), and Last Updated.
-- Repositories found in Hub searches are recorded in the local index. They remain Missing until the local archive contains downloaded files.
+- Search toolbar actions include Download repository, Download repo info (writes `repo-info.json` beside the repository archive), View repo info (opens formatted JSON), and Font + / Font − controls for both grids.
+- Enter a Hugging Face repository URL or `owner/repository` ID in the search box. Search Hub resolves it directly; Download repository also resolves and highlights the matching repository row before starting the download.
+- Repositories found in Hub searches are recorded in the local index. They remain Missing until repository files are downloaded; a metadata-only `repo-info.json` does not count as a completed repository download.
 - Use the Local Archive toolbar to refresh the list or mark/unmark an available repository as Archived.
 - Language is inferred from source-file extensions found in the local repository folder. Weight and configuration files are not interpreted as programming languages.
 
