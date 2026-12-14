@@ -17,6 +17,7 @@ public sealed class LocalArchiveCatalog
         try{return Directory.EnumerateFiles(folder,"*",SearchOption.AllDirectories).Any(f=>!IsArchiveMetadataFile(f));}catch{return false;}
     }
     private static bool IsArchiveMetadataFile(string path)=>Path.GetFileName(path) is ".hfarchive.json" or "repo-info.json" or "ModelCard.md" or "ModelCard.html" or "repo-info-history.jsonl" or "README.md" || path.Contains(Path.DirectorySeparatorChar+"ModelCardAssets"+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase);
+    private static bool IsArchiveSizeMetadataFile(string path)=>Path.GetFileName(path) is ".hfarchive.json" or "repo-info.json" or "ModelCard.md" or "ModelCard.html" or "repo-info-history.jsonl" || path.Contains(Path.DirectorySeparatorChar+"ModelCardAssets"+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase);
     public void SaveRepositoryInfo(string root,string type,string id,string metadataJson,string modelCard,int stars,string? lastModified)
     {
         var folder=RepoPath(root,type,id);Directory.CreateDirectory(folder);File.WriteAllText(Path.Combine(folder,"repo-info.json"),metadataJson);File.WriteAllText(Path.Combine(folder,"ModelCard.md"),modelCard??"");
@@ -60,7 +61,7 @@ public sealed class LocalArchiveCatalog
             var marker=Path.Combine(p,".hfarchive.json");
             if(File.Exists(marker)){try{var m=JsonSerializer.Deserialize<Entry>(File.ReadAllText(marker),Opt);if(m!=null){e.Stars=m.Stars;e.LastModified=m.LastModified;e.Archived=m.Archived;}}catch{}}
             DateTime latest=DateTime.MinValue;foreach(var f in files){try{var t=File.GetLastWriteTime(f);if(t>latest)latest=t;}catch{}}
-            long repoBytes=0;foreach(var f in files){try{repoBytes+=new FileInfo(f).Length;}catch{}}
+            long repoBytes=0;if(folder){foreach(var f in Directory.EnumerateFiles(p,"*",SearchOption.AllDirectories).Where(f=>!IsArchiveSizeMetadataFile(f))){try{repoBytes+=new FileInfo(f).Length;}catch{}}}
             var last=latest!=DateTime.MinValue?latest.ToString("yyyy-MM-dd HH:mm"):DateTime.TryParse(e.LastModified,out var hubDate)?hubDate.ToLocalTime().ToString("yyyy-MM-dd HH:mm"):"—";
             rows.Add(new(){Number=rows.Count+1,RepositoryId=e.RepositoryId,Availability=available?"Available":"Missing",Language=available?Language(p):"Unknown",Stars=e.Stars,Status=!available?"Missing":e.Archived?"Archived":"Downloaded",LastUpdated=last,RepoSizeBytes=repoBytes,Type=e.Type,LastModifiedRaw=e.LastModified,LocalPath=p});
         }
