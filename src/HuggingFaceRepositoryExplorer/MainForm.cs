@@ -179,7 +179,7 @@ public sealed class MainForm:Form
  private async Task OpenHubRepositoryDetailsAsync()
  {
   var repo=SelectedHub;if(repo is null)return;
-  try{_hub.SetToken(_token.Text);_status.Text="Retrieving Hub repository details…";_activity.Text="Downloading repository metadata from Hugging Face.";var card=await _hub.GetModelCardAsync(Type,repo.RepositoryId,"main",_closing.Token);ShowModelCardDialog(repo.RepositoryId,card,"Hugging Face Model Card");_status.Text="Model Card loaded: "+repo.RepositoryId;}
+  try{_hub.SetToken(_token.Text);_status.Text="Retrieving Hub repository details…";_activity.Text="Downloading repository metadata from Hugging Face.";var card=await _hub.GetModelCardAsync(Type,repo.RepositoryId,"main",_closing.Token);string temp=Path.Combine(Path.GetTempPath(),"HFRepoExplorer",Guid.NewGuid().ToString("N"));var html=await OfflineModelCardBuilder.BuildOfflineReplicaAsync(card,temp,repo.RepositoryId,Type,"main",_closing.Token);ShowModelCardHtmlDialog(repo.RepositoryId,html,"Hugging Face Model Card");_status.Text="Model Card loaded: "+repo.RepositoryId;}
   catch(Exception ex){ShowError(ex);}
  }
  private async Task OpenLocalRepositoryDetailsAsync()
@@ -231,7 +231,7 @@ public sealed class MainForm:Form
  private async Task CheckSelectedRepositoryUpdatesAsync()
  {
   if(SelectedLocal is not{} row){MessageBox.Show(this,"Select a local repository first.");return;}
-  try{_hub.SetToken(_token.Text);_checkUpdates.Enabled=false;_status.Text="Checking Hugging Face for repository updates…";_activity.Text="Refreshing stars, repository metadata, and Model Card while preserving the previous snapshot in history.";var metadata=await _hub.GetRepositoryInfoJsonAsync(row.Type,row.RepositoryId,_closing.Token);var latest=await _hub.GetRepositoryInfoAsync(row.Type,row.RepositoryId,_closing.Token);var card=await _hub.GetModelCardAsync(row.Type,row.RepositoryId,"main",_closing.Token);_catalog.SaveRepositoryInfo(_archive.Text,row.Type,row.RepositoryId,metadata,card,latest.Likes,latest.LastModified);_status.Text=$"Repository updated: {row.RepositoryId} — {latest.Likes:N0} stars";_activity.Text="Latest metadata and Model Card saved; previous versions retained in repo-info-history.jsonl.";RefreshLocal();UpdateHubDownloadedStatus();}
+  try{_hub.SetToken(_token.Text);_checkUpdates.Enabled=false;_status.Text="Checking Hugging Face for repository updates…";_activity.Text="Refreshing stars, repository metadata, and Model Card while preserving the previous snapshot in history.";var metadata=await _hub.GetRepositoryInfoJsonAsync(row.Type,row.RepositoryId,_closing.Token);var latest=await _hub.GetRepositoryInfoAsync(row.Type,row.RepositoryId,_closing.Token);var card=await _hub.GetModelCardAsync(row.Type,row.RepositoryId,"main",_closing.Token);await OfflineModelCardBuilder.BuildOfflineReplicaAsync(card,row.LocalPath,row.RepositoryId,row.Type,"main",_closing.Token);_catalog.SaveRepositoryInfo(_archive.Text,row.Type,row.RepositoryId,metadata,card,latest.Likes,latest.LastModified);_status.Text=$"Repository updated: {row.RepositoryId} — {latest.Likes:N0} stars";_activity.Text="Latest metadata and Model Card saved; previous versions retained in repo-info-history.jsonl.";RefreshLocal();UpdateHubDownloadedStatus();}
   catch(Exception ex){ShowError(ex);}finally{_checkUpdates.Enabled=true;}
  }
  private async Task DeleteSelectedRepositoryAsync()
