@@ -69,7 +69,7 @@ public sealed class MainForm:Form
   inputs.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,115));inputs.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,110));
   inputs.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,145));inputs.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,95));
   _kind.DropDownStyle=ComboBoxStyle.DropDownList;_kind.Items.AddRange(["Models","Datasets","Spaces"]);_kind.SelectedIndex=0;StyleInput(_kind);
-  _query.Dock=DockStyle.Fill;_query.PlaceholderText="Enter search terms, owner/repository, or Hugging Face URL";StyleInput(_query);
+  _query.Dock=DockStyle.Fill;_query.PlaceholderText="Search words or paste a Hugging Face repository URL";StyleInput(_query);
   _search.Text="Search Hub";StyleButton(_search,Color.FromArgb(217,119,6));_search.Click+=async(_,_)=>await SearchHubAsync();
   _query.KeyDown+=async(_,e)=>{if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;await SearchHubAsync();}};
   var tokenLabel=new Label{Text="HF token",Dock=DockStyle.Fill,ForeColor=Color.Silver,TextAlign=ContentAlignment.MiddleLeft};
@@ -126,15 +126,21 @@ public sealed class MainForm:Form
  private async Task SearchHubAsync()
  {
   try{_hub.SetToken(_token.Text);_search.Enabled=false;_status.Text="Searching Hugging Face Hub…";_activity.Text="Resolving repository query…";
-   var directId=ParseRepositoryId(_query.Text);var found=directId is null?await _hub.SearchAsync(Type,_query.Text.Trim(),100,_closing.Token):new List<HubRepository>{await _hub.GetRepositoryInfoAsync(Type,directId,_closing.Token)};
-   if(directId is not null)found[0].UsedStorage=await _hub.GetRepositorySizeAsync(Type,directId,"main",_closing.Token);
+   var isDirect=TryParseRepositoryInput(_query.Text,out var directType,out var directId,out var parseError);
+   if(parseError is not null)throw new FormatException(parseError);
+   if(isDirect&&directType is not null)_kind.SelectedIndex=directType switch{"dataset"=>1,"space"=>2,_=>0};
+   var found=isDirect?new List<HubRepository>{await _hub.GetRepositoryInfoAsync(Type,directId!,_closing.Token)}:await _hub.SearchAsync(Type,_query.Text.Trim(),100,_closing.Token);
+   if(isDirect)found[0].UsedStorage=await _hub.GetRepositorySizeAsync(Type,directId!,"main",_closing.Token);
    foreach(var item in found)item.DownloadedLocally=_catalog.IsDownloaded(_archive.Text,Type,item.RepositoryId)?"Yes":"No";
    _hubGrid.DataSource=null;_hubGrid.DataSource=new SortableBindingList<HubRepository>(found);_status.Text=$"{found.Count:N0} repositories found";_activity.Text="Select a Hub result to download. Local inventory is read from disk independently.";
   }catch(Exception ex){ShowError(ex);}finally{_search.Enabled=true;}
  }
  private async Task<HubRepository?> ResolveSelectedRepositoryAsync()
  {
-  var directId=ParseRepositoryId(_query.Text);if(directId is not null){_hub.SetToken(_token.Text);var repo=await _hub.GetRepositoryInfoAsync(Type,directId,_closing.Token);repo.UsedStorage=await _hub.GetRepositorySizeAsync(Type,directId,"main",_closing.Token);repo.DownloadedLocally=_catalog.IsDownloaded(_archive.Text,Type,repo.RepositoryId)?"Yes":"No";_hubGrid.DataSource=null;_hubGrid.DataSource=new SortableBindingList<HubRepository>([repo]);if(_hubGrid.Rows.Count>0){_hubGrid.ClearSelection();_hubGrid.Rows[0].Selected=true;_hubGrid.CurrentCell=_hubGrid.Rows[0].Cells[0];}return repo;}return SelectedHub;
+  var isDirect=TryParseRepositoryInput(_query.Text,out var directType,out var directId,out var parseError);
+  if(parseError is not null)throw new FormatException(parseError);
+  if(isDirect&&directType is not null)_kind.SelectedIndex=directType switch{"dataset"=>1,"space"=>2,_=>0};
+  if(isDirect){_hub.SetToken(_token.Text);var repo=await _hub.GetRepositoryInfoAsync(Type,directId!,_closing.Token);repo.UsedStorage=await _hub.GetRepositorySizeAsync(Type,directId!,"main",_closing.Token);repo.DownloadedLocally=_catalog.IsDownloaded(_archive.Text,Type,repo.RepositoryId)?"Yes":"No";_hubGrid.DataSource=null;_hubGrid.DataSource=new SortableBindingList<HubRepository>([repo]);if(_hubGrid.Rows.Count>0){_hubGrid.ClearSelection();_hubGrid.Rows[0].Selected=true;_hubGrid.CurrentCell=_hubGrid.Rows[0].Cells[0];}return repo;}return SelectedHub;
  }
  private async Task DownloadSelectedAsync()
  {
@@ -217,11 +223,37 @@ public sealed class MainForm:Form
   var box=new TextBox{Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Both,Dock=DockStyle.Fill,WordWrap=false,Font=new Font("Consolas",10),BackColor=Color.FromArgb(31,41,55),ForeColor=Color.White,Text=pretty};
   layout.Controls.Add(label,0,0);layout.Controls.Add(box,0,1);dialog.Controls.Add(layout);dialog.ShowDialog(this);
  }
- private static string? ParseRepositoryId(string input)
+ private static bool TryParseRepositoryInput(string input,out string? repositoryType,out string? repositoryId,out string? error)
  {
-  var value=input.Trim();if(string.IsNullOrWhiteSpace(value))return null;
-  if(Uri.TryCreate(value,UriKind.Absolute,out var uri)){if(!uri.Host.EndsWith("huggingface.co",StringComparison.OrdinalIgnoreCase))return null;var parts=uri.AbsolutePath.Trim('/').Split('/',StringSplitOptions.RemoveEmptyEntries);if(parts.Length>=3&&parts[0] is "models" or "datasets" or "spaces")return string.Join("/",parts.Skip(1).Take(2));if(parts.Length>=2)return string.Join("/",parts.Take(2));return null;}
-  value=value.Trim('/');return value.Count(ch=>ch=='/')==1&&!value.Contains(' ')?value:null;
+  repositoryType=null;repositoryId=null;error=null;
+  var value=input.Trim();if(string.IsNullOrWhiteSpace(value))return false;
+  var urlValue=value;
+  if(urlValue.StartsWith("www.huggingface.co/",StringComparison.OrdinalIgnoreCase)||
+     urlValue.StartsWith("huggingface.co/",StringComparison.OrdinalIgnoreCase)||
+     urlValue.StartsWith("hf.co/",StringComparison.OrdinalIgnoreCase))
+   urlValue="https://"+urlValue;
+  if(Uri.TryCreate(urlValue,UriKind.Absolute,out var uri)&&
+     (uri.Scheme==Uri.UriSchemeHttp||uri.Scheme==Uri.UriSchemeHttps))
+  {
+   var host=uri.Host.ToLowerInvariant();
+   if(host!="huggingface.co"&&host!="www.huggingface.co"&&host!="hf.co"&&host!="www.hf.co")
+   {error="The supplied link is not a Hugging Face repository URL. Paste a huggingface.co repository link or enter search words.";return false;}
+   var parts=uri.AbsolutePath.Trim('/').Split('/',StringSplitOptions.RemoveEmptyEntries).Select(Uri.UnescapeDataString).ToArray();
+   if(parts.Length>0&&(parts[0]=="models"||parts[0]=="datasets"||parts[0]=="spaces"))
+   {
+    repositoryType=parts[0] switch{"datasets"=>"dataset","spaces"=>"space",_=>"model"};
+    parts=parts.Skip(1).ToArray();
+   }
+   if(parts.Length<2){error="The Hugging Face URL does not contain an owner and repository name.";return false;}
+   repositoryId=parts[0]+"/"+parts[1];
+   return true;
+  }
+  value=value.Trim('/');
+  if(value.Count(ch=>ch=='/')==1&&!value.Contains(' ')&&!value.Contains('?')&&!value.Contains('#'))
+  {repositoryId=value;return true;}
+  if(value.Contains("://",StringComparison.Ordinal)||value.StartsWith("www.",StringComparison.OrdinalIgnoreCase))
+   error="Unsupported link. Use a Hugging Face repository URL.";
+  return false;
  }
  private void RefreshLocal()
  {
