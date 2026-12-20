@@ -8,7 +8,7 @@ public sealed class MainForm:Form
  private readonly LocalArchiveCatalog _catalog=new();
  private readonly ComboBox _kind=new(); private readonly TextBox _query=new(),_token=new(),_archive=new(),_repositoryLink=new();
  private readonly DataGridView _hubGrid=new(),_localGrid=new();
- private readonly Label _status=new(),_activity=new(),_remainingTime=new(); private readonly ProgressBar _progress=new();
+ private readonly Label _status=new(),_activity=new(),_remainingTime=new(); private readonly SegmentedDownloadProgressBar _progress=new();
  private SplitContainer? _workspaceSplit;
  private bool _splitInitialized; private bool _switchingGrid; private DataGridView? _activeGrid;
  private readonly Button _search=new(),_download=new(),_downloadInfo=new(),_viewInfo=new(),_fontPlus=new(),_fontMinus=new(),_refresh=new(),_archiveToggle=new(),_localViewInfo=new(),_localFontPlus=new(),_localFontMinus=new(),_delete=new(),_checkUpdates=new();
@@ -44,12 +44,12 @@ public sealed class MainForm:Form
   BuildHubPane(leftFrame);BuildLocalPane(rightFrame);
   _outerSplit.Panel2.Controls.Add(workspace);root.Controls.Add(_outerSplit,0,0);
   var footer=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=2,Padding=new Padding(3)};
-  footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,390));
+  footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,560));
   footer.RowStyles.Add(new RowStyle(SizeType.Absolute,28));footer.RowStyles.Add(new RowStyle(SizeType.Absolute,28));
   _status.Text="Ready — Hugging Face Hub";_status.ForeColor=Color.Silver;_status.TextAlign=ContentAlignment.MiddleLeft;
-  _progress.Dock=DockStyle.Fill;_progress.Minimum=0;_progress.Maximum=1000;
-  var progressPanel=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=new Padding(0)};progressPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));progressPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,112));
-  _remainingTime.Text="ETA: —";_remainingTime.Dock=DockStyle.Fill;_remainingTime.ForeColor=Color.FromArgb(134,239,172);_remainingTime.TextAlign=ContentAlignment.MiddleRight;_remainingTime.Font=new Font("Segoe UI Semibold",8.5F);progressPanel.Controls.Add(_progress,0,0);progressPanel.Controls.Add(_remainingTime,1,0);
+  _progress.Dock=DockStyle.Fill;_progress.MinimumSize=new Size(260,28);
+  var progressPanel=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=new Padding(0)};progressPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));progressPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,190));
+  _remainingTime.Text="File ETA: —  |  Repo ETA: —";_remainingTime.Dock=DockStyle.Fill;_remainingTime.ForeColor=Color.FromArgb(134,239,172);_remainingTime.TextAlign=ContentAlignment.MiddleRight;_remainingTime.Font=new Font("Segoe UI Semibold",8.5F);progressPanel.Controls.Add(_progress,0,0);progressPanel.Controls.Add(_remainingTime,1,0);
   _activity.Text="Hub search results are shown on the left; actual local archive folders are shown on the right.";
   _activity.ForeColor=Color.FromArgb(156,163,175);_activity.TextAlign=ContentAlignment.MiddleLeft;
   footer.Controls.Add(_status,0,0);footer.Controls.Add(progressPanel,1,0);footer.Controls.Add(_activity,0,1);footer.SetColumnSpan(_activity,2);root.Controls.Add(footer,0,1);
@@ -182,7 +182,7 @@ public sealed class MainForm:Form
   }
   var metadataJson=await _hub.GetRepositoryInfoJsonAsync(repositoryType,repo.RepositoryId,_closing.Token);
   var modelCard=await _hub.GetModelCardAsync(repositoryType,repo.RepositoryId,"main",_closing.Token);
-  _progress.Value=0;_latest=null;_remainingTime.Text="ETA: calculating…";_downloading=true;
+  _progress.ResetProgress();_latest=null;_remainingTime.Text="File ETA: calculating…  |  Repo ETA: calculating…";_downloading=true;
   _log=_catalog.CreateLogFile(_archive.Text,repo.RepositoryId,repositoryType);_catalog.WriteLog(_log,"DOWNLOAD START | Size: "+FormatBytes(repoSize));
   _activity.Text="Downloading "+repo.RepositoryId+"…";_progressTimer.Start();
   var progress=new Progress<DownloadProgress>(p=>_latest=p);
@@ -191,7 +191,7 @@ public sealed class MainForm:Form
   await OfflineModelCardBuilder.BuildOfflineReplicaAsync(modelCard,repoFolder,repo.RepositoryId,repositoryType,"main",_token.Text,_closing.Token);
   _catalog.SaveRepositoryInfo(_archive.Text,repositoryType,repo.RepositoryId,metadataJson,modelCard,latestRepo.Likes,latestRepo.LastModified);
   _catalog.SaveDownloaded(_archive.Text,latestRepo,repositoryType);_catalog.WriteLog(_log,"DOWNLOAD COMPLETE");
-  UpdateHubDownloadedStatus();UpdateDiskSpaceNote();_progress.Value=1000;_remainingTime.Text="ETA: complete";return true;
+  UpdateHubDownloadedStatus();UpdateDiskSpaceNote();_progress.SetProgress(1,1);_remainingTime.Text="File ETA: complete  |  Repo ETA: complete";return true;
  }
  private async Task DownloadRepositoryInfoAsync()
  {
@@ -322,7 +322,7 @@ public sealed class MainForm:Form
   else _repositoryLink.Clear();
  }
  private void ChangeGridFont(float delta){_gridFontSize=Math.Clamp(_gridFontSize+delta,7F,18F);foreach(var grid in new[]{_hubGrid,_localGrid}){grid.DefaultCellStyle.Font=new Font("Segoe UI",_gridFontSize);grid.ColumnHeadersDefaultCellStyle.Font=new Font("Segoe UI Semibold",_gridFontSize);grid.RowTemplate.Height=(int)(_gridFontSize*3.1F);}}
- private void RefreshProgress(){if(!_downloading||_latest is not{} p)return;_progress.Value=Math.Clamp((int)(p.Fraction*1000),0,1000);_remainingTime.Text=p.EstimatedRemaining is{} eta?"ETA: "+FormatDuration(eta):"ETA: calculating…";_status.Text=$"Downloading {p.FileNumber}/{p.FileCount} files — {p.Percent:0.0}%";_activity.Text=$"{p.CurrentFile} | {FormatBytes(p.FileBytesReceived)} / {FormatBytes(p.FileBytesTotal)} | Total {FormatBytes(p.TotalBytesReceived)} / {FormatBytes(p.TotalBytes)}";}
+ private void RefreshProgress(){if(!_downloading||_latest is not{} p)return;double fileFraction=p.FileBytesTotal>0?Math.Clamp((double)p.FileBytesReceived/p.FileBytesTotal,0,1):0;_progress.SetProgress(fileFraction,p.Fraction);string fileEta=p.FileEstimatedRemaining is{} feta?FormatDuration(feta):p.FileBytesTotal>0&&p.FileBytesReceived>=p.FileBytesTotal?"complete":"calculating…";string repoEta=p.EstimatedRemaining is{} reta?FormatDuration(reta):p.TotalBytes>0&&p.TotalBytesReceived>=p.TotalBytes?"complete":"calculating…";_remainingTime.Text=$"File ETA: {fileEta}  |  Repo ETA: {repoEta}";_status.Text=$"Downloading file {p.FileNumber}/{p.FileCount} — repository {p.Percent:0.0}%";_activity.Text=$"Current file: {p.CurrentFile} | {FormatBytes(p.FileBytesReceived)} / {FormatBytes(p.FileBytesTotal)} | Repository: {FormatBytes(p.TotalBytesReceived)} / {FormatBytes(p.TotalBytes)}";}
  private static string FormatDuration(TimeSpan t){if(t<TimeSpan.Zero)t=TimeSpan.Zero;return t.TotalHours>=1?$"{(int)t.TotalHours:00}:{t.Minutes:00}:{t.Seconds:00}":$"{t.Minutes:00}:{t.Seconds:00}";}
  private static string FormatBytes(long b){string[] u=["B","KiB","MiB","GiB","TiB"];double n=b;int i=0;while(n>=1024&&i<u.Length-1){n/=1024;i++;}return $"{n:0.##} {u[i]}";}
  private void ShowError(Exception ex)=>MessageBox.Show(this,ex.Message,"Hugging Face Hub error",MessageBoxButtons.OK,MessageBoxIcon.Warning);
