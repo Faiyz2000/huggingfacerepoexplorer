@@ -4,7 +4,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using HuggingFaceRepositoryExplorer.Models;
 namespace HuggingFaceRepositoryExplorer.Services;
-public sealed record DownloadProgress(int FileNumber,int FileCount,string CurrentFile,long FileBytesReceived,long FileBytesTotal,long TotalBytesReceived,long TotalBytes,TimeSpan? EstimatedRemaining)
+public sealed record DownloadProgress(int FileNumber,int FileCount,string CurrentFile,long FileBytesReceived,long FileBytesTotal,long TotalBytesReceived,long TotalBytes,TimeSpan? EstimatedRemaining,TimeSpan? FileEstimatedRemaining)
 {
  public double Fraction=>TotalBytes>0?Math.Clamp((double)TotalBytesReceived/TotalBytes,0,1):FileCount>0?(double)FileNumber/FileCount:0;
  public double Percent=>Fraction*100;
@@ -52,10 +52,10 @@ public sealed class HuggingFaceHubClient:IDisposable
    Directory.CreateDirectory(Path.GetDirectoryName(dest)!);string dp=type switch{"dataset"=>"datasets/","space"=>"spaces/",_=>""};
    string url=$"https://huggingface.co/{dp}{EscapeRepo(repoId)}/resolve/{Uri.EscapeDataString(revision)}/{EscapePath(file.Path)}";
    using var response=await _http.GetAsync(url,HttpCompletionOption.ResponseHeadersRead,ct);await EnsureSuccess(response);await using var input=await response.Content.ReadAsStreamAsync(ct);await using var output=new FileStream(dest,FileMode.Create,FileAccess.Write,FileShare.None,131072,true);
-   long fileTotal=file.Size??response.Content.Headers.ContentLength??0,fileReceived=0;byte[] buffer=new byte[131072];int read;progress.Report(new(i+1,files.Count,file.Path,0,fileTotal,received,total,EstimateRemaining(stopwatch,received,total)));
-   while((read=await input.ReadAsync(buffer,ct))>0){await output.WriteAsync(buffer.AsMemory(0,read),ct);fileReceived+=read;received+=read;progress.Report(new(i+1,files.Count,file.Path,fileReceived,fileTotal,received,total,EstimateRemaining(stopwatch,received,total)));}
+   long fileTotal=file.Size??response.Content.Headers.ContentLength??0,fileReceived=0;var fileStopwatch=Stopwatch.StartNew();byte[] buffer=new byte[131072];int read;progress.Report(new(i+1,files.Count,file.Path,0,fileTotal,received,total,EstimateRemaining(stopwatch,received,total),null));
+   while((read=await input.ReadAsync(buffer,ct))>0){await output.WriteAsync(buffer.AsMemory(0,read),ct);fileReceived+=read;received+=read;progress.Report(new(i+1,files.Count,file.Path,fileReceived,fileTotal,received,total,EstimateRemaining(stopwatch,received,total),EstimateRemaining(fileStopwatch,fileReceived,fileTotal)));}
   }
-  progress.Report(new(files.Count,files.Count,"Complete",total,total,received,total,TimeSpan.Zero));
+  progress.Report(new(files.Count,files.Count,"Complete",total,total,received,total,TimeSpan.Zero,TimeSpan.Zero));
  }
  private static TimeSpan? EstimateRemaining(Stopwatch sw,long received,long total)=>received>0&&total>received?TimeSpan.FromSeconds(sw.Elapsed.TotalSeconds*(total-received)/received):null;
  private static string SearchExpand(string type)=>type switch{"space"=>"&expand[]=likes&expand[]=lastModified&expand[]=usedStorage","dataset"=>"&expand[]=downloads&expand[]=likes&expand[]=lastModified&expand[]=usedStorage",_=>"&expand[]=downloads&expand[]=likes&expand[]=pipeline_tag&expand[]=lastModified&expand[]=usedStorage"};
