@@ -149,7 +149,7 @@ public sealed class MainForm:Form
  {
   if(_activeGrid!=_hubGrid||_hubGrid.SelectedRows.Count==0){UpdateDownloadButton();return;}
   if(string.IsNullOrWhiteSpace(_archive.Text)){MessageBox.Show(this,"Choose an archive destination.");return;}
-  var selected=_hubGrid.SelectedRows.Cast<DataGridViewRow>().Where(r=>r.DataBoundItem is HubRepository).Select(r=>(HubRepository)r.DataBoundItem!).OrderBy(r=>r.RepositoryId,StringComparer.OrdinalIgnoreCase).ToList();
+  var selected=_hubGrid.Rows.Cast<DataGridViewRow>().Where(r=>r.Selected&&r.DataBoundItem is HubRepository).Select(r=>(HubRepository)r.DataBoundItem!).ToList();
   if(selected.Count==0)return;
   _download.Enabled=false;_search.Enabled=false;
   int completed=0,failed=0;
@@ -160,7 +160,7 @@ public sealed class MainForm:Form
     var repo=selected[i];
     _status.Text=$"Downloading repository {i+1} of {selected.Count}";
     _activity.Text="Preparing "+repo.RepositoryId;
-    try{await DownloadRepositoryAsync(repo,Type);completed++;}
+    try{if(await DownloadRepositoryAsync(repo,Type))completed++;}
     catch(Exception ex){failed++;_catalog.WriteLog(_log,"ERROR | "+ex);_activity.Text="Failed: "+repo.RepositoryId+" — "+ex.Message;_status.Text=$"Download {i+1}/{selected.Count} failed";if(MessageBox.Show(this,$"Could not download {repo.RepositoryId}.\n\n{ex.Message}\n\nContinue with the remaining selected repositories?","Repository download failed",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button1)!=DialogResult.Yes)break;}
    }
    RefreshLocal();UpdateHubDownloadedStatus();
@@ -170,7 +170,7 @@ public sealed class MainForm:Form
   }
   finally{_downloading=false;_progressTimer.Stop();_search.Enabled=true;UpdateDownloadButton();}
  }
- private async Task DownloadRepositoryAsync(HubRepository repo,string repositoryType)
+ private async Task<bool> DownloadRepositoryAsync(HubRepository repo,string repositoryType)
  {
   _hub.SetToken(_token.Text);
   var latestRepo=await _hub.GetRepositoryInfoAsync(repositoryType,repo.RepositoryId,_closing.Token);
@@ -178,7 +178,7 @@ public sealed class MainForm:Form
   if(repoSize>2L*1024*1024*1024)
   {
    var warning=$"This repository is {FormatBytes(repoSize)} in size.\\n\\nRepositories larger than 2 GiB may take some time to download, depending on your internet connection.\\n\\nDo you want to continue?";
-   if(MessageBox.Show(this,warning,"Large repository download",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes){_activity.Text="Skipped: "+repo.RepositoryId;return;}
+   if(MessageBox.Show(this,warning,"Large repository download",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes){_activity.Text="Skipped: "+repo.RepositoryId;return false;}
   }
   var metadataJson=await _hub.GetRepositoryInfoJsonAsync(repositoryType,repo.RepositoryId,_closing.Token);
   var modelCard=await _hub.GetModelCardAsync(repositoryType,repo.RepositoryId,"main",_closing.Token);
@@ -191,7 +191,7 @@ public sealed class MainForm:Form
   await OfflineModelCardBuilder.BuildOfflineReplicaAsync(modelCard,repoFolder,repo.RepositoryId,repositoryType,"main",_token.Text,_closing.Token);
   _catalog.SaveRepositoryInfo(_archive.Text,repositoryType,repo.RepositoryId,metadataJson,modelCard,latestRepo.Likes,latestRepo.LastModified);
   _catalog.SaveDownloaded(_archive.Text,latestRepo,repositoryType);_catalog.WriteLog(_log,"DOWNLOAD COMPLETE");
-  UpdateHubDownloadedStatus();UpdateDiskSpaceNote();_progress.Value=1000;_remainingTime.Text="ETA: complete";
+  UpdateHubDownloadedStatus();UpdateDiskSpaceNote();_progress.Value=1000;_remainingTime.Text="ETA: complete";return true;
  }
  private async Task DownloadRepositoryInfoAsync()
  {
