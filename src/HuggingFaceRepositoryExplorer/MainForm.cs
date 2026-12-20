@@ -152,7 +152,7 @@ public sealed class MainForm:Form
   var selected=_hubGrid.Rows.Cast<DataGridViewRow>().Where(r=>r.Selected&&r.DataBoundItem is HubRepository).Select(r=>(HubRepository)r.DataBoundItem!).ToList();
   if(selected.Count==0)return;
   _download.Enabled=false;_search.Enabled=false;
-  int completed=0,failed=0;
+  int completed=0,failed=0,skipped=0;
   try
   {
    for(int i=0;i<selected.Count;i++)
@@ -160,7 +160,7 @@ public sealed class MainForm:Form
     var repo=selected[i];
     _status.Text=$"Downloading repository {i+1} of {selected.Count}";
     _activity.Text="Preparing "+repo.RepositoryId;
-    try{if(await DownloadRepositoryAsync(repo,Type))completed++;}
+    try{if(await DownloadRepositoryAsync(repo,Type))completed++;else skipped++;}
     catch(Exception ex){failed++;_catalog.WriteLog(_log,"ERROR | "+ex);_activity.Text="Failed: "+repo.RepositoryId+" — "+ex.Message;_status.Text=$"Download {i+1}/{selected.Count} failed";if(MessageBox.Show(this,$"Could not download {repo.RepositoryId}.\n\n{ex.Message}\n\nContinue with the remaining selected repositories?","Repository download failed",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button1)!=DialogResult.Yes)break;}
    }
    RefreshLocal();UpdateHubDownloadedStatus();
