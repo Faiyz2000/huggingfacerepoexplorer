@@ -2,7 +2,7 @@
 
 A Windows desktop application for discovering Hugging Face Hub repositories and maintaining a local archive catalogue.
 
-Current application version: **1.0.4**.
+Current application version: **1.0.7**.
 
 ## Main workspace
 
@@ -14,9 +14,9 @@ The Local Archive pane scans the actual archive directory on disk (`models`, `da
 
 ## Main views
 
-- **Hugging Face Search** — search Models, Datasets, and Spaces; view repository/owner, downloads, stars, task, and last-updated metadata; download the selected repository.
+- **Hugging Face Search** — search Models, Datasets, and Spaces; view repository/owner, downloads, stars, task, and last-updated metadata; multi-select repositories and download the selected set sequentially. The highlighted repository URL is displayed in the shared link field.
 - **Local Archive** — catalogue tracked repositories in a grid with No., repository/owner, Repo Info (Available/Missing), detected programming language, stars, Status (Downloaded/Missing/Archived), and Last Updated.
-- Search toolbar actions include Download repository, Download repo info (writes `repo-info.json` beside the repository archive), View repo info (opens formatted JSON), and Font + / Font − controls for both grids.
+- Search toolbar actions include Download selected (enabled only while the online grid is active and has selected rows), Download repo info (writes `repo-info.json` beside the repository archive), View repo info (opens formatted JSON), and Font + / Font − controls for both grids. The online and local grids support multi-row selection but are mutually exclusive: activating one clears selection in the other. The download button is disabled while the local grid is active.
 - Enter a Hugging Face repository URL or `owner/repository` ID in the search box. Search Hub resolves it directly; Download repository also resolves and highlights the matching repository row before starting the download.
 - Repositories found in Hub searches are recorded in the local index. They remain Missing until repository files are downloaded; a metadata-only `repo-info.json` does not count as a completed repository download.
 - Use the Local Archive toolbar to refresh the list or mark/unmark an available repository as Archived.
@@ -57,7 +57,7 @@ Open `HuggingFaceRepositoryExplorer.sln` and build Release, or run:
 
 ## Download behavior
 
-Downloads currently use the `main` revision and run sequentially. The application does not clone Git history or support download resume yet. Large model repositories may require substantial disk space. A failed download can leave partial files; retrying replaces files with the same names.
+Downloads currently use the `main` revision and run sequentially, including multi-selection batches. Each selected online repository is processed one at a time; large-repository confirmation is shown separately for each repository. The application does not clone Git history or support download resume yet. Large model repositories may require substantial disk space. A failed download can leave partial files; retrying replaces files with the same names.
 
 ## Authentication
 
