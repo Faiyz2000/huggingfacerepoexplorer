@@ -11,7 +11,10 @@ public sealed class MainForm:Form
  private readonly Label _status=new(),_activity=new(),_remainingTime=new(); private readonly SegmentedDownloadProgressBar _progress=new();
  private SplitContainer? _workspaceSplit;
  private bool _splitInitialized; private bool _switchingGrid; private DataGridView? _activeGrid;
- private readonly Button _search=new(),_download=new(),_downloadInfo=new(),_viewInfo=new(),_fontPlus=new(),_fontMinus=new(),_refresh=new(),_archiveToggle=new(),_localViewInfo=new(),_localFontPlus=new(),_localFontMinus=new(),_delete=new(),_checkUpdates=new();
+ private readonly Button _search=new(),_download=new(),_viewQueue=new(),_startQueue=new(),_clearQueue=new(),_downloadInfo=new(),_viewInfo=new(),_fontPlus=new(),_fontMinus=new(),_refresh=new(),_archiveToggle=new(),_localViewInfo=new(),_localFontPlus=new(),_localFontMinus=new(),_delete=new(),_checkUpdates=new();
+ private readonly Label _queueCount=new();
+ private sealed record QueuedRepository(HubRepository Repository,string Type);
+ private readonly List<QueuedRepository> _downloadQueue=[];
  private readonly Label _diskSpace=new();
  private readonly System.Windows.Forms.Timer _progressTimer=new(){Interval=500};
  private readonly CancellationTokenSource _closing=new();
@@ -94,12 +97,16 @@ public sealed class MainForm:Form
   layout.RowStyles.Add(new RowStyle(SizeType.Absolute,34));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,124));layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));
   var title=new Label{Text="HUGGING FACE REPOSITORY SEARCH",Dock=DockStyle.Fill,ForeColor=Color.FromArgb(250,204,21),Font=new Font("Segoe UI Semibold",10),TextAlign=ContentAlignment.MiddleLeft};layout.Controls.Add(title,0,0);
   var bar=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=true,AutoScroll=false};
-  _download.Text="Download selected";StyleButton(_download,Color.FromArgb(13,148,136));_download.Width=160;_download.Enabled=false;_download.Click+=async(_,_)=>await DownloadSelectedAsync();
+  _download.Text="Add selected to queue";StyleButton(_download,Color.FromArgb(13,148,136));_download.Width=155;_download.Enabled=false;_download.Click+=(_,_)=>AddSelectedToQueue();
+  _viewQueue.Text="View queue";StyleButton(_viewQueue,Color.FromArgb(75,85,99));_viewQueue.Width=105;_viewQueue.Click+=(_,_)=>ShowDownloadQueue();
+  _startQueue.Text="Start queue";StyleButton(_startQueue,Color.FromArgb(37,99,235));_startQueue.Width=105;_startQueue.Click+=async(_,_)=>await DownloadQueuedAsync();
+  _clearQueue.Text="Clear queue";StyleButton(_clearQueue,Color.FromArgb(127,29,29));_clearQueue.Width=100;_clearQueue.Click+=(_,_)=>{_downloadQueue.Clear();UpdateDownloadButton();_activity.Text="Download queue cleared.";};
+  _queueCount.Text="Queue: 0";_queueCount.AutoSize=true;_queueCount.ForeColor=Color.FromArgb(134,239,172);_queueCount.TextAlign=ContentAlignment.MiddleCenter;_queueCount.Margin=new Padding(8,8,4,4);
   _downloadInfo.Text="Download repo info";StyleButton(_downloadInfo,Color.FromArgb(37,99,235));_downloadInfo.Width=145;_downloadInfo.Click+=async(_,_)=>await DownloadRepositoryInfoAsync();
   _viewInfo.Text="View repo info";StyleButton(_viewInfo,Color.FromArgb(75,85,99));_viewInfo.Width=125;_viewInfo.Click+=async(_,_)=>await ViewRepositoryInfoAsync();
   _fontPlus.Text="Font +";StyleButton(_fontPlus,Color.FromArgb(75,85,99));_fontPlus.Width=68;_fontPlus.Click+=(_,_)=>ChangeGridFont(.5F);
   _fontMinus.Text="Font −";StyleButton(_fontMinus,Color.FromArgb(75,85,99));_fontMinus.Width=68;_fontMinus.Click+=(_,_)=>ChangeGridFont(-.5F);
-  bar.Controls.AddRange([_download,_downloadInfo,_viewInfo,_fontPlus,_fontMinus]);layout.Controls.Add(bar,0,1);
+  bar.Controls.AddRange([_download,_viewQueue,_startQueue,_clearQueue,_queueCount,_downloadInfo,_viewInfo,_fontPlus,_fontMinus]);layout.Controls.Add(bar,0,1);
   ConfigureGrid(_hubGrid);_hubGrid.MultiSelect=true;_hubGrid.Enter+=(_,_)=>SetActiveGrid(_hubGrid);_hubGrid.SelectionChanged+=(_,_)=>{UpdateHighlightedRepositoryLink();UpdateDownloadButton();};_hubGrid.CurrentCellChanged+=(_,_)=>UpdateHighlightedRepositoryLink();_hubGrid.CellDoubleClick+=async(_,e)=>{if(e.RowIndex>=0)await OpenHubRepositoryDetailsAsync();};AddColumn(_hubGrid,"RepositoryId","REPOSITORY / OWNER",210);AddColumn(_hubGrid,"RepoSizeLabel","REPO SIZE (GiB)",100);AddColumn(_hubGrid,"DownloadedLocally","DOWNLOADED",90);AddColumn(_hubGrid,"Downloads","DOWNLOADS",85);AddColumn(_hubGrid,"Likes","STARS",65);AddColumn(_hubGrid,"PipelineTag","TASK",130);AddColumn(_hubGrid,"LastModifiedLabel","LAST UPDATED",135);layout.Controls.Add(_hubGrid,0,2);host.Controls.Add(layout);
  }
  private void BuildLocalPane(Control host)
@@ -119,7 +126,7 @@ public sealed class MainForm:Form
   _delete.Text="Delete";StyleButton(_delete,Color.FromArgb(185,28,28));_delete.Width=78;_delete.Click+=async(_,_)=>await DeleteSelectedRepositoryAsync();
   bar.Controls.AddRange([_refresh,_archiveToggle,_localViewInfo,_localFontPlus,_localFontMinus,_checkUpdates,_delete]);layout.Controls.Add(bar,0,1);
   ConfigureGrid(_localGrid);_localGrid.MultiSelect=true;_localGrid.Enter+=(_,_)=>SetActiveGrid(_localGrid);_localGrid.SelectionChanged+=(_,_)=>{UpdateArchiveButton();UpdateHighlightedRepositoryLink();};_localGrid.CurrentCellChanged+=(_,_)=>UpdateHighlightedRepositoryLink();_localGrid.CellDoubleClick+=async(_,e)=>{if(e.RowIndex>=0)await OpenLocalRepositoryDetailsAsync();};
-  AddColumn(_localGrid,"Number","NO.",48);AddColumn(_localGrid,"RepositoryId","REPOSITORY / OWNER",195);AddColumn(_localGrid,"RepoSizeLabel","REPO SIZE (GiB)",100);AddColumn(_localGrid,"Availability","REPO INFO",90);AddColumn(_localGrid,"Language","LANGUAGE",110);AddColumn(_localGrid,"Stars","STARS",55);AddColumn(_localGrid,"Status","STATUS",95);AddColumn(_localGrid,"LastUpdated","LAST UPDATED",130);
+  AddColumn(_localGrid,"Number","NO.",48);AddColumn(_localGrid,"RepositoryId","REPOSITORY / OWNER",195);AddColumn(_localGrid,"RepoSizeLabel","REPO SIZE (GiB)",100);AddColumn(_localGrid,"Availability","REPO INFO",90);AddColumn(_localGrid,"Language","LANGUAGE",110);AddColumn(_localGrid,"Stars","STARS",55);AddColumn(_localGrid,"PipelineTag","TASK",130);AddColumn(_localGrid,"Status","STATUS",95);AddColumn(_localGrid,"LastUpdated","LAST UPDATED",130);
   layout.Controls.Add(_localGrid,0,2);host.Controls.Add(layout);
  }
  private static void AddColumn(DataGridView g,string property,string header,int width)=>g.Columns.Add(new DataGridViewTextBoxColumn{DataPropertyName=property,HeaderText=header,Width=width,SortMode=DataGridViewColumnSortMode.Automatic});
@@ -145,47 +152,79 @@ public sealed class MainForm:Form
   if(isDirect&&directType is not null)_kind.SelectedIndex=directType switch{"dataset"=>1,"space"=>2,_=>0};
   if(isDirect){_hub.SetToken(_token.Text);var repo=await _hub.GetRepositoryInfoAsync(Type,directId!,_closing.Token);repo.UsedStorage=await _hub.GetRepositorySizeAsync(Type,directId!,"main",_closing.Token);repo.DownloadedLocally=_catalog.IsDownloaded(_archive.Text,Type,repo.RepositoryId)?"Yes":"No";_hubGrid.DataSource=null;_hubGrid.DataSource=new SortableBindingList<HubRepository>([repo]);if(_hubGrid.Rows.Count>0){_hubGrid.ClearSelection();_hubGrid.Rows[0].Selected=true;_hubGrid.CurrentCell=_hubGrid.Rows[0].Cells[0];}return repo;}return SelectedHub;
  }
- private async Task DownloadSelectedAsync()
+ private void AddSelectedToQueue()
  {
   if(_activeGrid!=_hubGrid||_hubGrid.SelectedRows.Count==0){UpdateDownloadButton();return;}
-  if(string.IsNullOrWhiteSpace(_archive.Text)){MessageBox.Show(this,"Choose an archive destination.");return;}
   var selected=_hubGrid.Rows.Cast<DataGridViewRow>().Where(r=>r.Selected&&r.DataBoundItem is HubRepository).Select(r=>(HubRepository)r.DataBoundItem!).ToList();
-  if(selected.Count==0)return;
-  _download.Enabled=false;_search.Enabled=false;
-  int completed=0,failed=0,skipped=0;
+  int added=0,alreadyQueued=0;
+  foreach(var repo in selected)
+  {
+   if(_downloadQueue.Any(q=>q.Type.Equals(Type,StringComparison.OrdinalIgnoreCase)&&q.Repository.RepositoryId.Equals(repo.RepositoryId,StringComparison.OrdinalIgnoreCase))){alreadyQueued++;continue;}
+   _downloadQueue.Add(new QueuedRepository(repo,Type));added++;
+  }
+  UpdateDownloadButton();
+  _activity.Text=$"Added {added} repository/repositories to the queue; {alreadyQueued} duplicate(s) were already queued.";
+ }
+ private void ShowDownloadQueue()
+ {
+  using var dialog=new Form{Text="Download queue",StartPosition=FormStartPosition.CenterParent,Size=new Size(760,430),MinimumSize=new Size(560,300),BackColor=Color.FromArgb(17,24,39),ForeColor=Color.White};
+  var layout=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=2,Padding=new Padding(10)};
+  layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,48));
+  var grid=new DataGridView();ConfigureGrid(grid);grid.MultiSelect=true;grid.ReadOnly=true;grid.AutoGenerateColumns=false;
+  AddColumn(grid,"Type","TYPE",90);AddColumn(grid,"RepositoryId","REPOSITORY / OWNER",390);AddColumn(grid,"RepoSizeLabel","ESTIMATED SIZE",130);
+  foreach(var item in _downloadQueue){int index=grid.Rows.Add(item.Type,item.Repository.RepositoryId,item.Repository.RepoSizeLabel);grid.Rows[index].Tag=item;}
+  var buttons=new FlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.RightToLeft};
+  var close=new Button{Text="Close",Width=90};StyleButton(close,Color.FromArgb(75,85,99));close.Click+=(_,_)=>dialog.Close();
+  var remove=new Button{Text="Remove selected",Width=145};StyleButton(remove,Color.FromArgb(185,28,28));
+  remove.Click+=(_,_)=>{foreach(DataGridViewRow row in grid.SelectedRows.Cast<DataGridViewRow>().ToList())if(row.Tag is QueuedRepository item){_downloadQueue.Remove(item);grid.Rows.Remove(row);}UpdateDownloadButton();};
+  buttons.Controls.AddRange([close,remove]);layout.Controls.Add(grid,0,0);layout.Controls.Add(buttons,0,1);dialog.Controls.Add(layout);dialog.ShowDialog(this);
+ }
+ private async Task DownloadQueuedAsync()
+ {
+  if(_downloadQueue.Count==0){MessageBox.Show(this,"The download queue is empty.");return;}
+  if(string.IsNullOrWhiteSpace(_archive.Text)){MessageBox.Show(this,"Choose an archive destination.");return;}
+  var queued=_downloadQueue.ToList();
+  _download.Enabled=false;_startQueue.Enabled=false;_clearQueue.Enabled=false;_viewQueue.Enabled=false;_search.Enabled=false;
+  int completed=0,failed=0;
   try
   {
-   // Resolve every selected repository size before starting. This allows one
-   // batch-level warning instead of interrupting the queue after each repo.
-   _status.Text="Calculating total selected repository size…";
-   _activity.Text="Checking the current size of each selected repository.";
+   _status.Text="Calculating total queued repository size…";
+   _activity.Text="Checking the current size of every queued repository.";
    _hub.SetToken(_token.Text);
-   var repositorySizes=new Dictionary<string,long>(StringComparer.OrdinalIgnoreCase);
-   foreach(var repo in selected)
-    repositorySizes[repo.RepositoryId]=await _hub.GetRepositorySizeAsync(Type,repo.RepositoryId,"main",_closing.Token);
-   long totalSelectedSize=repositorySizes.Values.Sum();
-   if(totalSelectedSize>2L*1024*1024*1024)
+   var sizes=new Dictionary<QueuedRepository,long>();
+   foreach(var item in queued)
+    sizes[item]=await _hub.GetRepositorySizeAsync(item.Type,item.Repository.RepositoryId,"main",_closing.Token);
+   long totalSize=sizes.Values.Sum();
+   var prompt=$"The download queue contains {queued.Count:N0} {(queued.Count==1?"repository":"repositories")} with a combined size of {FormatBytes(totalSize)}.\n\nDo you want to start downloading the queue?";
+   if(MessageBox.Show(this,prompt,"Confirm download queue",MessageBoxButtons.YesNo,MessageBoxIcon.Information,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)
    {
-    var warning=$"The {selected.Count:N0} selected repositories have a combined size of {FormatBytes(totalSelectedSize)}.\n\nRepositories larger than 2 GiB in total may take some time to download, depending on your internet connection.\n\nDo you want to download the entire selection?";
-    if(MessageBox.Show(this,warning,"Large batch download",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)
-    {
-     _status.Text="Batch download cancelled.";
-     _activity.Text="No selected repositories were downloaded.";
-     return;
-    }
+    _status.Text="Queue download cancelled.";
+    _activity.Text="The queued repositories were retained; no downloads were started.";
+    return;
    }
-   for(int i=0;i<selected.Count;i++)
+   for(int i=0;i<queued.Count;i++)
    {
-    var repo=selected[i];
-    _status.Text=$"Downloading repository {i+1} of {selected.Count}";
-    _activity.Text="Preparing "+repo.RepositoryId;
-    try{if(await DownloadRepositoryAsync(repo,Type,repositorySizes[repo.RepositoryId]))completed++;else skipped++;}
-    catch(Exception ex){failed++;_catalog.WriteLog(_log,"ERROR | "+ex);_activity.Text="Failed: "+repo.RepositoryId+" — "+ex.Message;_status.Text=$"Download {i+1}/{selected.Count} failed";if(MessageBox.Show(this,$"Could not download {repo.RepositoryId}.\n\n{ex.Message}\n\nContinue with the remaining selected repositories?","Repository download failed",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button1)!=DialogResult.Yes)break;}
+    var item=queued[i];
+    _status.Text=$"Downloading queued repository {i+1} of {queued.Count}";
+    _activity.Text="Preparing "+item.Repository.RepositoryId;
+    try
+    {
+     if(await DownloadRepositoryAsync(item.Repository,item.Type,sizes[item]))
+     {
+      completed++;_downloadQueue.Remove(item);
+     }
+    }
+    catch(Exception ex)
+    {
+     failed++;_catalog.WriteLog(_log,"ERROR | "+ex);_activity.Text="Failed: "+item.Repository.RepositoryId+" — "+ex.Message;_status.Text=$"Queue item {i+1}/{queued.Count} failed";
+     if(MessageBox.Show(this,$"Could not download {item.Repository.RepositoryId}.\n\n{ex.Message}\n\nContinue with the remaining queued repositories?","Repository download failed",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button1)!=DialogResult.Yes)break;
+    }
+    UpdateDownloadButton();
    }
    RefreshLocal();UpdateHubDownloadedStatus();
-   _status.Text=$"Batch finished: {completed} completed, {failed} failed";
-   _activity.Text="Selected repository batch processing finished.";
-   MessageBox.Show(this,$"Batch download finished.\n\nCompleted: {completed}\nFailed: {failed}\nSelected: {selected.Count}",Text,MessageBoxButtons.OK,failed==0?MessageBoxIcon.Information:MessageBoxIcon.Warning);
+   _status.Text=$"Queue finished: {completed} completed, {failed} failed";
+   _activity.Text=failed==0?"All queued downloads completed.":$"{failed} failed item(s) remain in the queue for retry.";
+   MessageBox.Show(this,$"Queue processing finished.\n\nCompleted: {completed}\nFailed: {failed}\nOriginally queued: {queued.Count}\nRemaining in queue: {_downloadQueue.Count}",Text,MessageBoxButtons.OK,failed==0?MessageBoxIcon.Information:MessageBoxIcon.Warning);
   }
   catch(Exception ex){ShowError(ex);}
   finally{_downloading=false;_progressTimer.Stop();_search.Enabled=true;UpdateDownloadButton();}
@@ -328,7 +367,15 @@ public sealed class MainForm:Form
   }
   finally{_switchingGrid=false;}
  }
- private void UpdateDownloadButton(){_download.Enabled=!_downloading&&_activeGrid==_hubGrid&&_hubGrid.SelectedRows.Count>0;}
+ private void UpdateDownloadButton()
+ {
+  bool busy=_downloading||!_search.Enabled;
+  _download.Enabled=!busy&&_activeGrid==_hubGrid&&_hubGrid.SelectedRows.Count>0;
+  _viewQueue.Enabled=!busy&&_downloadQueue.Count>0;
+  _startQueue.Enabled=!busy&&_downloadQueue.Count>0;
+  _clearQueue.Enabled=!busy&&_downloadQueue.Count>0;
+  _queueCount.Text=$"Queue: {_downloadQueue.Count}";
+ }
  private void UpdateHighlightedRepositoryLink()
  {
   if(_activeGrid==_hubGrid&&SelectedHub is{} hub)_repositoryLink.Text=$"https://huggingface.co/{(Type=="model"?"":Type+"s/")}{hub.RepositoryId}";
