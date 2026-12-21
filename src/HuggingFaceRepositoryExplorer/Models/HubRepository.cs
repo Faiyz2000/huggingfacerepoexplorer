@@ -37,6 +37,7 @@ public sealed class LocalRepositoryRecord
  public string RepoSizeLabel=>FormatSize(RepoSizeBytes);
  private static string FormatSize(long bytes){string[] u=["B","KiB","MiB","GiB","TiB"];double v=bytes;int i=0;while(v>=1024&&i<u.Length-1){v/=1024;i++;}return $"{v:0.##} {u[i]}";}
  public string Type {get;set;}="model";
+ public string PipelineTag {get;set;}="—";
  public string LastModifiedRaw {get;set;}="";
  public string LocalPath {get;set;}="";
 }
