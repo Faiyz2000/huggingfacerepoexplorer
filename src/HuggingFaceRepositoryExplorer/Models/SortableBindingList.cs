@@ -16,7 +16,7 @@ public sealed class SortableBindingList<T> : BindingList<T>
         if (Items is not List<T> list) return;
         var comparer = Comparer<T>.Create((a,b) =>
         {
-            object? av=prop.GetValue(a), bv=prop.GetValue(b);
+            object? av=GetSortValue(a,prop), bv=GetSortValue(b,prop);
             int result;
             if (av is null) result=bv is null?0:-1;
             else if (bv is null) result=1;
@@ -26,5 +26,20 @@ public sealed class SortableBindingList<T> : BindingList<T>
         });
         list.Sort(comparer); _property=prop; _direction=direction; _sorted=true; OnListChanged(new(ListChangedType.Reset,-1));
     }
+    private static object? GetSortValue(T? item, PropertyDescriptor prop)
+    {
+        if (item is null) return null;
+
+        // Size columns display formatted text, but must sort by their raw byte counts.
+        if (string.Equals(prop.Name, "RepoSizeLabel", StringComparison.Ordinal))
+        {
+            var itemType = typeof(T);
+            var sizeProperty = itemType.GetProperty("UsedStorage") ?? itemType.GetProperty("RepoSizeBytes");
+            if (sizeProperty is not null) return sizeProperty.GetValue(item);
+        }
+
+        return prop.GetValue(item);
+    }
+
     protected override void RemoveSortCore(){_sorted=false;_property=null;}
 }
