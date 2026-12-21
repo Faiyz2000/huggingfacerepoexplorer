@@ -3,7 +3,7 @@ using HuggingFaceRepositoryExplorer.Models;
 namespace HuggingFaceRepositoryExplorer.Services;
 public sealed class LocalArchiveCatalog
 {
-    private sealed class Entry { public string RepositoryId {get;set;}=""; public string Type {get;set;}="model"; public int Stars {get;set;} public string LastModified {get;set;}=""; public bool Archived {get;set;} }
+    private sealed class Entry { public string RepositoryId {get;set;}=""; public string Type {get;set;}="model"; public int Stars {get;set;} public string LastModified {get;set;}=""; public string PipelineTag {get;set;}="—"; public bool Archived {get;set;} }
     private static readonly JsonSerializerOptions Opt=new(){WriteIndented=true,PropertyNameCaseInsensitive=true};
     private static string Index(string root)=>Path.Combine(root,"Index","repositories.json");
     private static List<Entry> Load(string root){var p=Index(root);if(!File.Exists(p))return [];try{return JsonSerializer.Deserialize<List<Entry>>(File.ReadAllText(p),Opt)??[];}catch{return [];}}
@@ -23,10 +23,10 @@ public sealed class LocalArchiveCatalog
         var folder=RepoPath(root,type,id);Directory.CreateDirectory(folder);File.WriteAllText(Path.Combine(folder,"repo-info.json"),metadataJson);File.WriteAllText(Path.Combine(folder,"ModelCard.md"),modelCard??"");
         var history=new { Timestamp=DateTimeOffset.Now,RepositoryId=id,Type=type,Stars=stars,LastModified=lastModified??"",MetadataJson=metadataJson,ModelCard=modelCard??"" };
         File.AppendAllText(Path.Combine(folder,"repo-info-history.jsonl"),JsonSerializer.Serialize(history,Opt)+Environment.NewLine);
-        var all=Load(root);var e=all.FirstOrDefault(x=>x.Type==type&&x.RepositoryId.Equals(id,StringComparison.OrdinalIgnoreCase));if(e==null)all.Add(e=new Entry{Type=type,RepositoryId=id});e.Stars=stars;e.LastModified=lastModified??e.LastModified;Save(root,all);
-        var markerPath=Path.Combine(folder,".hfarchive.json");Entry marker=new(){Type=type,RepositoryId=id,Stars=stars,LastModified=lastModified??""};try{if(File.Exists(markerPath)){var old=JsonSerializer.Deserialize<Entry>(File.ReadAllText(markerPath),Opt);if(old!=null)marker.Archived=old.Archived;}}catch{}File.WriteAllText(markerPath,JsonSerializer.Serialize(marker,Opt));
+        var all=Load(root);var e=all.FirstOrDefault(x=>x.Type==type&&x.RepositoryId.Equals(id,StringComparison.OrdinalIgnoreCase));if(e==null)all.Add(e=new Entry{Type=type,RepositoryId=id});e.Stars=stars;e.LastModified=lastModified??e.LastModified;e.PipelineTag=ReadPipelineTag(metadataJson);Save(root,all);
+        var markerPath=Path.Combine(folder,".hfarchive.json");Entry marker=new(){Type=type,RepositoryId=id,Stars=stars,LastModified=lastModified??"",PipelineTag=e.PipelineTag};try{if(File.Exists(markerPath)){var old=JsonSerializer.Deserialize<Entry>(File.ReadAllText(markerPath),Opt);if(old!=null)marker.Archived=old.Archived;}}catch{}File.WriteAllText(markerPath,JsonSerializer.Serialize(marker,Opt));
     }
-    public void SaveDownloaded(string root,HubRepository r,string type){Track([r],type,root);var p=RepoPath(root,type,r.RepositoryId);Directory.CreateDirectory(p);var markerPath=Path.Combine(p,".hfarchive.json");Entry marker=new(){Type=type,RepositoryId=r.RepositoryId,Stars=r.Likes,LastModified=r.LastModified??""};try{if(File.Exists(markerPath)){var old=JsonSerializer.Deserialize<Entry>(File.ReadAllText(markerPath),Opt);if(old!=null)marker.Archived=old.Archived;}}catch{}File.WriteAllText(markerPath,JsonSerializer.Serialize(marker,Opt));}
+    public void SaveDownloaded(string root,HubRepository r,string type){Track([r],type,root);var p=RepoPath(root,type,r.RepositoryId);Directory.CreateDirectory(p);var markerPath=Path.Combine(p,".hfarchive.json");Entry marker=new(){Type=type,RepositoryId=r.RepositoryId,Stars=r.Likes,LastModified=r.LastModified??"",PipelineTag=r.PipelineTag??"—"};try{if(File.Exists(markerPath)){var old=JsonSerializer.Deserialize<Entry>(File.ReadAllText(markerPath),Opt);if(old!=null)marker.Archived=old.Archived;}}catch{}File.WriteAllText(markerPath,JsonSerializer.Serialize(marker,Opt));}
     public void DeleteRepository(string root,LocalRepositoryRecord row)
     {
         var expected=RepoPath(root,row.Type,row.RepositoryId);if(!Path.GetFullPath(expected).Equals(Path.GetFullPath(row.LocalPath),StringComparison.OrdinalIgnoreCase))throw new InvalidOperationException("The selected archive path does not match the repository index.");
@@ -63,9 +63,18 @@ public sealed class LocalArchiveCatalog
             DateTime latest=DateTime.MinValue;foreach(var f in files){try{var t=File.GetLastWriteTime(f);if(t>latest)latest=t;}catch{}}
             long repoBytes=0;if(folder){foreach(var f in Directory.EnumerateFiles(p,"*",SearchOption.AllDirectories).Where(f=>!IsArchiveSizeMetadataFile(f))){try{repoBytes+=new FileInfo(f).Length;}catch{}}}
             var last=latest!=DateTime.MinValue?latest.ToString("yyyy-MM-dd HH:mm"):DateTime.TryParse(e.LastModified,out var hubDate)?hubDate.ToLocalTime().ToString("yyyy-MM-dd HH:mm"):"—";
-            rows.Add(new(){Number=rows.Count+1,RepositoryId=e.RepositoryId,Availability=available?"Available":"Missing",Language=available?Language(p):"Unknown",Stars=e.Stars,Status=!available?"Missing":e.Archived?"Archived":"Downloaded",LastUpdated=last,RepoSizeBytes=repoBytes,Type=e.Type,LastModifiedRaw=e.LastModified,LocalPath=p});
+            rows.Add(new(){Number=rows.Count+1,RepositoryId=e.RepositoryId,Availability=available?"Available":"Missing",Language=available?Language(p):"Unknown",Stars=e.Stars,PipelineTag=string.IsNullOrWhiteSpace(e.PipelineTag)||e.PipelineTag=="—"?ReadPipelineTagFromFile(p):e.PipelineTag,Status=!available?"Missing":e.Archived?"Archived":"Downloaded",LastUpdated=last,RepoSizeBytes=repoBytes,Type=e.Type,LastModifiedRaw=e.LastModified,LocalPath=p});
         }
         Save(root,all);return rows;
+    }
+    private static string ReadPipelineTag(string json)
+    {
+        try{using var doc=JsonDocument.Parse(json);return doc.RootElement.TryGetProperty("pipeline_tag",out var value)&&value.ValueKind==JsonValueKind.String?value.GetString()??"—":"—";}catch{return "—";}
+    }
+    private static string ReadPipelineTagFromFile(string folder)
+    {
+        var path=Path.Combine(folder,"repo-info.json");if(!File.Exists(path))return "—";
+        try{return ReadPipelineTag(File.ReadAllText(path));}catch{return "—";}
     }
     public void SetArchived(string root,LocalRepositoryRecord r,bool value){var p=Path.Combine(r.LocalPath,".hfarchive.json");var e=File.Exists(p)?JsonSerializer.Deserialize<Entry>(File.ReadAllText(p),Opt)??new Entry():new Entry{RepositoryId=r.RepositoryId,Type=r.Type,Stars=r.Stars,LastModified=r.LastModifiedRaw};e.Archived=value;File.WriteAllText(p,JsonSerializer.Serialize(e,Opt));var all=Load(root);var x=all.FirstOrDefault(z=>z.Type==r.Type&&z.RepositoryId==r.RepositoryId);if(x!=null)x.Archived=value;Save(root,all);}
     public string CreateLogFile(string root,string repo,string type){var dir=Path.Combine(root,"Log");Directory.CreateDirectory(dir);var stamp=DateTime.Now.ToString("yyyyMMdd_HHmmss");int n=1;string p;do{p=Path.Combine(dir,$"{stamp}_{n++:000}.log");}while(File.Exists(p));File.WriteAllText(p,$"Repository: {repo}{Environment.NewLine}Type: {type}{Environment.NewLine}Started: {DateTime.Now:O}{Environment.NewLine}");return p;}
