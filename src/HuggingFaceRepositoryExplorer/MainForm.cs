@@ -187,6 +187,7 @@ public sealed class MainForm:Form
    _activity.Text="Selected repository batch processing finished.";
    MessageBox.Show(this,$"Batch download finished.\n\nCompleted: {completed}\nFailed: {failed}\nSelected: {selected.Count}",Text,MessageBoxButtons.OK,failed==0?MessageBoxIcon.Information:MessageBoxIcon.Warning);
   }
+  catch(Exception ex){ShowError(ex);}
   finally{_downloading=false;_progressTimer.Stop();_search.Enabled=true;UpdateDownloadButton();}
  }
  private async Task<bool> DownloadRepositoryAsync(HubRepository repo,string repositoryType,long repoSize)
