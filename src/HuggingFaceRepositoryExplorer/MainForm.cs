@@ -155,12 +155,31 @@ public sealed class MainForm:Form
   int completed=0,failed=0,skipped=0;
   try
   {
+   // Resolve every selected repository size before starting. This allows one
+   // batch-level warning instead of interrupting the queue after each repo.
+   _status.Text="Calculating total selected repository size…";
+   _activity.Text="Checking the current size of each selected repository.";
+   _hub.SetToken(_token.Text);
+   var repositorySizes=new Dictionary<string,long>(StringComparer.OrdinalIgnoreCase);
+   foreach(var repo in selected)
+    repositorySizes[repo.RepositoryId]=await _hub.GetRepositorySizeAsync(Type,repo.RepositoryId,"main",_closing.Token);
+   long totalSelectedSize=repositorySizes.Values.Sum();
+   if(totalSelectedSize>2L*1024*1024*1024)
+   {
+    var warning=$"The {selected.Count:N0} selected repositories have a combined size of {FormatBytes(totalSelectedSize)}.\n\nRepositories larger than 2 GiB in total may take some time to download, depending on your internet connection.\n\nDo you want to download the entire selection?";
+    if(MessageBox.Show(this,warning,"Large batch download",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)
+    {
+     _status.Text="Batch download cancelled.";
+     _activity.Text="No selected repositories were downloaded.";
+     return;
+    }
+   }
    for(int i=0;i<selected.Count;i++)
    {
     var repo=selected[i];
     _status.Text=$"Downloading repository {i+1} of {selected.Count}";
     _activity.Text="Preparing "+repo.RepositoryId;
-    try{if(await DownloadRepositoryAsync(repo,Type))completed++;else skipped++;}
+    try{if(await DownloadRepositoryAsync(repo,Type,repositorySizes[repo.RepositoryId]))completed++;else skipped++;}
     catch(Exception ex){failed++;_catalog.WriteLog(_log,"ERROR | "+ex);_activity.Text="Failed: "+repo.RepositoryId+" — "+ex.Message;_status.Text=$"Download {i+1}/{selected.Count} failed";if(MessageBox.Show(this,$"Could not download {repo.RepositoryId}.\n\n{ex.Message}\n\nContinue with the remaining selected repositories?","Repository download failed",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button1)!=DialogResult.Yes)break;}
    }
    RefreshLocal();UpdateHubDownloadedStatus();
@@ -170,16 +189,10 @@ public sealed class MainForm:Form
   }
   finally{_downloading=false;_progressTimer.Stop();_search.Enabled=true;UpdateDownloadButton();}
  }
- private async Task<bool> DownloadRepositoryAsync(HubRepository repo,string repositoryType)
+ private async Task<bool> DownloadRepositoryAsync(HubRepository repo,string repositoryType,long repoSize)
  {
   _hub.SetToken(_token.Text);
   var latestRepo=await _hub.GetRepositoryInfoAsync(repositoryType,repo.RepositoryId,_closing.Token);
-  long repoSize=await _hub.GetRepositorySizeAsync(repositoryType,repo.RepositoryId,"main",_closing.Token);
-  if(repoSize>2L*1024*1024*1024)
-  {
-   var warning=$"This repository is {FormatBytes(repoSize)} in size.\\n\\nRepositories larger than 2 GiB may take some time to download, depending on your internet connection.\\n\\nDo you want to continue?";
-   if(MessageBox.Show(this,warning,"Large repository download",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes){_activity.Text="Skipped: "+repo.RepositoryId;return false;}
-  }
   var metadataJson=await _hub.GetRepositoryInfoJsonAsync(repositoryType,repo.RepositoryId,_closing.Token);
   var modelCard=await _hub.GetModelCardAsync(repositoryType,repo.RepositoryId,"main",_closing.Token);
   _progress.ResetProgress();_latest=null;_remainingTime.Text="File ETA: calculating…  |  Repo ETA: calculating…";_downloading=true;
