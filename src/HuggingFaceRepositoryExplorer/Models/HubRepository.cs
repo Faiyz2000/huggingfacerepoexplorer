@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Serialization;
 namespace HuggingFaceRepositoryExplorer.Models;
 public sealed class HubRepository
@@ -15,6 +16,35 @@ public sealed class HubRepository
  [JsonIgnore] public string DownloadedLocally {get;set;}="No";
  public string RepositoryId=>string.IsNullOrWhiteSpace(ModelId)?Id:ModelId;
  public string LastModifiedLabel=>DateTime.TryParse(LastModified,out var d)?d.ToLocalTime().ToString("yyyy-MM-dd HH:mm"):"—";
+ public string LanguageSupportLabel
+ {
+  get
+  {
+   var tags=Tags.Where(t=>!string.IsNullOrWhiteSpace(t)).Select(t=>t.Trim()).ToList();
+   bool arabic=tags.Any(t=>
+    t.Equals("ar",StringComparison.OrdinalIgnoreCase)||
+    t.Equals("arabic",StringComparison.OrdinalIgnoreCase)||
+    t.Equals("language:ar",StringComparison.OrdinalIgnoreCase)||
+    t.Equals("language:arabic",StringComparison.OrdinalIgnoreCase));
+   bool multilingual=tags.Any(t=>
+    t.Contains("multilingual",StringComparison.OrdinalIgnoreCase)||
+    t.Contains("multi-lingual",StringComparison.OrdinalIgnoreCase)||
+    t.Contains("multi-language",StringComparison.OrdinalIgnoreCase)||
+    t.Equals("language:mul",StringComparison.OrdinalIgnoreCase));
+   var languageCodes=CultureInfo.GetCultures(CultureTypes.NeutralCultures)
+    .Where(c=>c.TwoLetterISOLanguageName.Length==2)
+    .Select(c=>c.TwoLetterISOLanguageName)
+    .ToHashSet(StringComparer.OrdinalIgnoreCase);
+   var languages=tags.Select(t=>t.StartsWith("language:",StringComparison.OrdinalIgnoreCase)?t[9..]:t)
+    .Where(t=>t.Length==2&&languageCodes.Contains(t))
+    .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+   if(arabic&&multilingual)return "Arabic + multilingual";
+   if(arabic)return "Arabic listed";
+   if(multilingual)return "Multilingual (Arabic unverified)";
+   if(languages.Count>0)return "Other languages: "+string.Join(", ",languages.Take(4).Select(x=>x.ToUpperInvariant()));
+   return "Not specified";
+  }
+ }
 }
 public sealed class HubFile
 {
